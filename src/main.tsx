@@ -15,6 +15,7 @@ import { applyStagedRestore } from './storage/account-backup'
 import { initializeLanguage, t } from './i18n/index'
 import { expireWaitingImports } from './import/import-history'
 import { PopOverProvider } from './bank/question-bank-pop-over'
+import { Analytics } from '@vercel/analytics/react'
 import './styles.css'
 
 async function start() {
@@ -117,6 +118,6 @@ async function start() {
     persistentStorageStatus(),
   ])
   const collection = await questionBankCollection(banks, bankWorkspaces, workspaces)
-  createRoot(document.getElementById('root')!).render(<StrictMode><MilkdownProvider><PopOverProvider service={bankWorkspaces}><App store={store} bank={bank} workspaces={workspaces} bankWorkspaces={bankWorkspaces} initialExams={exams} initialBankCollection={collection} persistentStorage={storageStatus} initialEditorId={editorId} initialError={error} /></PopOverProvider></MilkdownProvider></StrictMode>)
+  createRoot(document.getElementById('root')!).render(<StrictMode><MilkdownProvider><PopOverProvider service={bankWorkspaces}><App store={store} bank={bank} workspaces={workspaces} bankWorkspaces={bankWorkspaces} initialExams={exams} initialBankCollection={collection} persistentStorage={storageStatus} initialEditorId={editorId} initialError={error} /></PopOverProvider></MilkdownProvider><Analytics /></StrictMode>)
 }
 void start()
