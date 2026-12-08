@@ -67,6 +67,17 @@ const HUNGARIAN: Record<string, string> = {
     'A két tanácsadóhoz most két különböző válasz kell. Próbálj másik segítséget!',
   'The class didn’t vote on this one. Try another lifeline!':
     'Az osztály nem szavazott erről. Próbálj másik segítséget!',
+  // Torpedó
+  'No student devices in this game.': 'Ebben a játékban nincsenek diák-eszközök.',
+  'The game has already started.': 'A játék már elindult.',
+  'Teams are assigned automatically.': 'A csapatbeosztás automatikus.',
+  'Pick a valid team.': 'Válassz érvényes csapatot.',
+  'Wait for the aiming phase.': 'Várd meg a célzási fázist.',
+  'Your team has no shot this round.': 'A csapatodnak most nincs lövése.',
+  'Pick a square on the grid.': 'Válassz egy mezőt a táblán.',
+  'That square has already been shot.': 'Erre a mezőre már lőttek.',
+  'Write your answer first.': 'Előbb írd be a válaszod.',
+  'Match every one of them.': 'Párosíts minden fogalmat.',
 }
 
 /** Egy motor-üzenet magyarul; ha nem ismert, változatlanul megy tovább. */

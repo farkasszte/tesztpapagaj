@@ -4,12 +4,14 @@ import { AppShell } from '../app-shell'
 import type { PersistentStorageStatus } from '../storage/durable-storage'
 import { ChampionStage } from './champion-stage'
 import { PerilStage } from './peril-stage'
+import { TorpedoStage } from './torpedo-stage'
 import { ClassicStage } from './stage'
 import { ClassicDevices } from './devices'
 import { SplitDevices } from './split/devices'
 import { pairQuestions } from './split/pair'
 import { ChampionDevices } from './champion-devices'
 import { PerilDevices } from './peril-devices'
+import { TorpedoDevices } from './torpedo-devices'
 import { FlashcardDeck } from './flashcard-view'
 import { deckOf } from './flashcard'
 import { playableQuestions } from './projection'
@@ -18,6 +20,7 @@ import type { BossTier } from './boss'
 import type { ClassicSession } from './classic/types'
 import type { Session } from './types'
 import type { PerilSession } from './peril/types'
+import type { TorpedoSession } from './torpedo/types'
 import type { QuestionBankResource, QuestionBankSummary, QuestionBankWorkspaceService } from '../bank/question-bank-workspaces'
 import { useT } from '../i18n/index'
 import { AVATAR_STYLES, DEFAULT_AVATAR_STYLE, applyAvatarStyle } from './avatar-styles'
@@ -47,6 +50,9 @@ function questionsOf(saved: SavedGame) {
     const session = saved.session as PerilSession
     return session.board.flatMap((column) => column.tiles.map((tile) => tile.question))
   }
+  if (saved.mode === 'torpedo') {
+    return (saved.session as TorpedoSession).questions
+  }
   return (saved.session as ClassicSession | Session).questions
 }
 
@@ -69,6 +75,7 @@ const MODES: { id: Mode; name: string; blurb: string; ready: boolean; tincture: 
   // A szavazás a helyes válasz nélküli kérdéseké: a tanár feltesz egy
   // véleménykérdést, a diákok szavaznak, a színpad a megoszlást mutatja (B5).
   { id: 'vote', name: 'game.mode.vote.name', blurb: 'game.mode.vote.blurb', ready: true, tincture: '#6c4a86' },
+  { id: 'torpedo', name: 'game.mode.torpedo.name', blurb: 'game.mode.torpedo.blurb', ready: true, tincture: '#2f5c8c' },
 ] as const
 /** A módok, amelyekhez diák-eszköz kell (a napló minden választ számol). */
 const DEVICE_MODES: readonly Mode[] = ['race', 'boss', 'split', 'vote'] as const
@@ -108,6 +115,9 @@ export function GamePage({
    *  értelme, ha a diákok a saját eszközükön játszanak: kivetítésnél nincs
    *  kit rangsorolni. */
   const [roundResults, setRoundResults] = useState(false)
+  const [torpedoTeamA, setTorpedoTeamA] = useState(() => t('game.torpedo.teamADefault'))
+  const [torpedoTeamB, setTorpedoTeamB] = useState(() => t('game.torpedo.teamBDefault'))
+  const [torpedoAssign, setTorpedoAssign] = useState<'auto' | 'manual'>('auto')
   /** Sárkányok völgye nehézsége / kategóriája: békés (40%), harcias (60%), legendás (80%). */
   const [bossTier, setBossTier] = useState<BossTier>('legendary')
   /** A felfedés után a válasz kártyáján a betű helyén a választók száma. */
@@ -233,7 +243,7 @@ export function GamePage({
       ? playableQuestions(bank.questions, {
         // A differenciált kvíz is a Klasszikus naplóját futtatja; a
         // kettéosztott tábla készlete szűkebb: `splitPanel`.
-        classic: mode === 'classic' || mode === 'split',
+        classic: mode === 'classic' || mode === 'split' || mode === 'torpedo',
         splitPanel: mode === 'split',
         // Szavazásnál a helyes válasz nélküli kérdések a játszhatók.
         vote: mode === 'vote',
@@ -343,6 +353,39 @@ export function GamePage({
           title={source.title}
           questions={source.questions}
           words={source.words}
+          onExit={exit}
+          restored={restored ?? undefined}
+        />
+      ) : devices && mode === 'torpedo' ? (
+        <TorpedoDevices
+          title={source.title}
+          questions={source.questions}
+          words={source.words}
+          settings={{
+            timerSeconds,
+            shuffleQuestions: shuffle,
+            avatarStyle,
+            teams: {
+              names: [torpedoTeamA, torpedoTeamB],
+              assign: torpedoAssign,
+            },
+          }}
+          onExit={exit}
+        />
+      ) : mode === 'torpedo' ? (
+        <TorpedoStage
+          title={source.title}
+          questions={source.questions}
+          words={source.words}
+          settings={{
+            timerSeconds,
+            shuffleQuestions: shuffle,
+            avatarStyle,
+            teams: {
+              names: [torpedoTeamA, torpedoTeamB],
+              assign: torpedoAssign,
+            },
+          }}
           onExit={exit}
           restored={restored ?? undefined}
         />
@@ -549,6 +592,43 @@ export function GamePage({
                   <option value="fierce">{t('game.boss.tier.fierce')}</option>
                   <option value="legendary">{t('game.boss.tier.legendary')}</option>
                 </select>
+              </div>
+            ) : null}
+            {mode === 'torpedo' ? (
+              <div className="gq-torpedo-setup">
+                <div className="gq-field">
+                  <label htmlFor="gq-torpedo-team-a">{t('game.torpedo.teamALabel')}</label>
+                  <input
+                    id="gq-torpedo-team-a"
+                    type="text"
+                    maxLength={28}
+                    value={torpedoTeamA}
+                    onChange={(event) => setTorpedoTeamA(event.target.value)}
+                  />
+                </div>
+                <div className="gq-field">
+                  <label htmlFor="gq-torpedo-team-b">{t('game.torpedo.teamBLabel')}</label>
+                  <input
+                    id="gq-torpedo-team-b"
+                    type="text"
+                    maxLength={28}
+                    value={torpedoTeamB}
+                    onChange={(event) => setTorpedoTeamB(event.target.value)}
+                  />
+                </div>
+                {devices ? (
+                  <div className="gq-field">
+                    <label htmlFor="gq-torpedo-assign">{t('game.torpedo.teamAssign')}</label>
+                    <select
+                      id="gq-torpedo-assign"
+                      value={torpedoAssign}
+                      onChange={(event) => setTorpedoAssign(event.target.value as 'auto' | 'manual')}
+                    >
+                      <option value="auto">{t('game.torpedo.assignAuto')}</option>
+                      <option value="manual">{t('game.torpedo.assignManual')}</option>
+                    </select>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             <div className="gq-checks">

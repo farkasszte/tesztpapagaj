@@ -1,4 +1,5 @@
 import type { ClassicSession } from './classic/types';
+import type { TorpedoSession } from './torpedo/types';
 import type { SavedGame } from './store';
 
 /**
@@ -22,4 +23,8 @@ export function resumedClassicSession(
       showCounts: !!display.showCounts,
     },
   };
+}
+
+export function resumedTorpedoSession(saved: SavedGame): TorpedoSession {
+  return saved.session as TorpedoSession;
 }

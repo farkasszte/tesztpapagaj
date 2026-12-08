@@ -9,6 +9,8 @@ import { RemoteControl } from './remote-control'
 import { ClassicStudentGame } from './student-classic'
 import { ChampionStudentGame } from './student-champion'
 import { PerilStudentGame } from './peril-student'
+import { TorpedoStudentGame } from './torpedo-student'
+import type { TorpedoStudentView } from './torpedo/views'
 import { FlashcardDeck } from './flashcard-view'
 import type { Flashcard } from './flashcard'
 // A diák lapja önálló útvonal (lustán töltött darab), ezért maga hozza a
@@ -37,7 +39,7 @@ import { randomAvatarSeed } from './avatar'
 
 type Seat = { playerId: string; secret: string; nickname: string }
 
-type StudentView = ClassicView | View | PerilView
+type StudentView = ClassicView | View | PerilView | TorpedoStudentView
 
 function seatKey(code: RoomCode): string {
   return `testparrot.game-seat.${code}`
@@ -471,6 +473,40 @@ export function GameStudent({ initialCode = '' }: { initialCode?: string }) {
             reply({ kind: 'answer', choice })
           }}
         />
+      )
+    }
+    if (view.mode === 'torpedo') {
+      return (
+        <>
+          <TorpedoStudentGame
+            view={view}
+            sent={sent}
+            nickname={nickname}
+            avatar={avatar}
+            onRollAvatar={rollAvatar}
+            problem={problem}
+            reviewCount={review?.cards.length ?? 0}
+            onOpenReview={review ? () => setOpenDeck(review) : undefined}
+            onTeam={(teamId) => reply({ kind: 'team', teamId })}
+            onAnswer={(choices, texts) => {
+              setSent(choices)
+              reply({
+                kind: 'answer',
+                choice: choices[0],
+                choices,
+                ...(texts ? { texts } : {}),
+              })
+            }}
+            onAim={(col, row) => reply({ kind: 'aim', col, row })}
+          />
+          {openDeck ? (
+            <FlashcardDeck
+              title={openDeck.title}
+              cards={openDeck.cards}
+              onExit={() => setOpenDeck(null)}
+            />
+          ) : null}
+        </>
       )
     }
     return (

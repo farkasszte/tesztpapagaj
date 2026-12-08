@@ -3225,3 +3225,417 @@ select.gq-input-small { text-align: center; }
   border-color: rgb(196 64 47 / 0.8);
   color: #f3c9c1;
 }
+
+/* ── Torpedó (kétcsapatos flottapárbaj) ───────────────────────────────────── */
+
+.gq-torpedo-arena {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto 14px;
+}
+
+@media (min-width: 780px) {
+  .gq-torpedo-arena {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gq-torpedo-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--night-2);
+  border: 1px solid var(--cord);
+}
+
+.gq-torpedo-side[data-team='a'] {
+  border-color: color-mix(in srgb, var(--azure) 55%, var(--cord));
+}
+
+.gq-torpedo-side[data-team='b'] {
+  border-color: color-mix(in srgb, var(--gules) 55%, var(--cord));
+}
+
+.gq-torpedo-side-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gq-torpedo-team-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gq-torpedo-badge {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--paper);
+}
+
+.gq-torpedo-badge[data-team='a'] {
+  background: var(--azure);
+}
+
+.gq-torpedo-badge[data-team='b'] {
+  background: var(--gules);
+}
+
+.gq-torpedo-stats {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--paper-low);
+}
+
+.gq-torpedo-shot-pill {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--or);
+  color: var(--night);
+}
+
+.gq-torpedo-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gq-torpedo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgb(245 236 220 / 0.08);
+  color: var(--paper);
+}
+
+.gq-torpedo-chip[data-connected='no'] {
+  opacity: 0.48;
+}
+
+.gq-torpedo-grid-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.gq-torpedo-grid {
+  display: grid;
+  grid-template-columns: 24px repeat(6, minmax(34px, 44px));
+  gap: 4px;
+  align-items: center;
+}
+
+.gq-torpedo-row {
+  display: contents;
+}
+
+.gq-torpedo-axis {
+  text-align: center;
+  font-family: var(--display);
+  font-size: 13px;
+  color: var(--paper-low);
+  user-select: none;
+}
+
+.gq-torpedo-cell {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  border: 1px solid var(--cord);
+  background: rgb(47 92 140 / 0.14);
+  color: var(--paper);
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0;
+  transition: transform 90ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+button.gq-torpedo-cell {
+  cursor: pointer;
+}
+
+button.gq-torpedo-cell:hover:not(:disabled) {
+  border-color: var(--or);
+  background: rgb(217 167 44 / 0.24);
+  transform: scale(1.05);
+}
+
+.gq-torpedo-cell[data-ship='yes'] {
+  background: rgb(245 236 220 / 0.22);
+  border-color: var(--paper);
+}
+
+.gq-torpedo-cell[data-state='miss'] {
+  background: rgb(245 236 220 / 0.06);
+  color: var(--paper-low);
+}
+
+.gq-torpedo-cell[data-state='hit'] {
+  background: var(--or-card);
+  border-color: var(--or);
+  color: var(--paper);
+}
+
+.gq-torpedo-cell[data-state='sunk'] {
+  background: var(--gules);
+  border-color: var(--paper);
+  color: var(--paper);
+}
+
+.gq-torpedo-cell[data-selected='yes'] {
+  outline: 3px solid var(--or);
+  outline-offset: 1px;
+}
+
+.gq-torpedo-mark {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.gq-torpedo-vote {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--or);
+  color: var(--night);
+}
+
+.gq-torpedo-side-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.gq-torpedo-round-stat {
+  font-size: 13px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cord);
+  color: var(--paper);
+}
+
+.gq-torpedo-round-stat[data-earned='yes'] {
+  border-color: var(--or);
+  color: var(--or);
+  font-weight: 700;
+}
+
+.gq-torpedo-panel {
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--night-2);
+  border: 1px solid var(--cord);
+}
+
+.gq-torpedo-award-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gq-torpedo-award-label {
+  font-size: 14px;
+  color: var(--paper-low);
+}
+
+.gq-torpedo-award-a {
+  background: var(--azure);
+}
+
+.gq-torpedo-award-b {
+  background: var(--gules);
+}
+
+.gq-torpedo-aiming,
+.gq-torpedo-ended {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.gq-torpedo-aim-msg {
+  margin: 0;
+  font-size: 16px;
+  color: var(--paper);
+}
+
+.gq-torpedo-aim-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.gq-torpedo-shot-feed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.gq-torpedo-feed-item {
+  font-size: 15px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgb(245 236 220 / 0.08);
+  border: 1px solid var(--cord);
+  color: var(--paper);
+}
+
+.gq-torpedo-feed-item[data-result='hit'] {
+  border-color: var(--or);
+}
+
+.gq-torpedo-feed-item[data-result='sunk'] {
+  border-color: var(--gules);
+  background: rgb(196 64 47 / 0.25);
+}
+
+.gq-torpedo-stu-team {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--paper);
+}
+
+.gq-torpedo-stu-team[data-team='a'] {
+  background: var(--azure);
+}
+
+.gq-torpedo-stu-team[data-team='b'] {
+  background: var(--gules);
+}
+
+.gq-torpedo-team-pick {
+  margin: 12px 0;
+}
+
+.gq-torpedo-team-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.gq-torpedo-team-btn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--paper-outline);
+  background: var(--paper-surface);
+  color: var(--paper-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gq-torpedo-team-btn[aria-pressed='true'][data-team='a'] {
+  border-color: var(--azure);
+  background: var(--azure);
+  color: var(--paper);
+}
+
+.gq-torpedo-team-btn[aria-pressed='true'][data-team='b'] {
+  border-color: var(--gules);
+  background: var(--gules);
+  color: var(--paper);
+}
+
+.gq-torpedo-stu-aim {
+  background: var(--night-2);
+  color: var(--paper);
+}
+
+.gq-torpedo-stu-aim h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.gq-torpedo-stu-aim .gq-hint {
+  color: var(--paper-low);
+}
+
+.gq-torpedo-stu-boards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--night-2);
+  color: var(--paper);
+}
+
+@media (min-width: 600px) {
+  .gq-torpedo-stu-boards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gq-torpedo-stu-boards .gq-hint {
+  color: var(--paper-low);
+  margin-bottom: 6px;
+}
+
+.gq-torpedo-stu-shot {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.gq-torpedo-stu-shot[data-earned='yes'] {
+  color: var(--or-card);
+}
+
+.gq-torpedo-stu-voted {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--or);
+}
+
+.gq-torpedo-setup {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@media (min-width: 560px) {
+  .gq-torpedo-setup {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -14,7 +14,7 @@
 
 import type { PlayableWords } from './projection'
 
-export type GameMode = 'classic' | 'champion' | 'peril'
+export type GameMode = 'classic' | 'champion' | 'peril' | 'torpedo'
 
 export type SavedGame = {
   mode: GameMode
