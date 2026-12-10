@@ -76,7 +76,7 @@ test('a játék végén a diák telefonján marad a hibalista, és átnézhető'
   await choices.filter({ hasText: 'Oxygen' }).click()
   await expect(student.getByText(/Not this time/)).toBeVisible()
 
-  const stage = page.getByRole('dialog', { name: 'Quiz game' })
+  const stage = page.getByRole('dialog', { name: 'Games' })
   await stage.getByRole('button', { name: 'Next question' }).click()
 
   // 2. kérdés: eltalálja — ez nem kerül a listára.

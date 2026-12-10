@@ -38,7 +38,11 @@ export function TorpedoGrid({
 
   return (
     <div className="gq-torpedo-grid-wrap" data-team={tone} role="region" aria-label={label}>
-      <div className="gq-torpedo-grid" data-interactive={interactive ? 'yes' : 'no'}>
+      <div
+        className="gq-torpedo-grid"
+        data-interactive={interactive ? 'yes' : 'no'}
+        style={{ ['--torpedo-cols' as string]: board.size }}
+      >
         <div className="gq-torpedo-corner" aria-hidden="true" />
         {cols.map((col) => (
           <div key={`h-${col}`} className="gq-torpedo-axis" aria-hidden="true">

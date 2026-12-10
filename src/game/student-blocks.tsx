@@ -1,4 +1,5 @@
 import { DocView } from '../editor/doc-view'
+import { hyphenateHungarian } from './hyphenate-hu'
 import { toProse, type RichText } from './rich-text'
 
 /**
@@ -10,7 +11,7 @@ export function StudentBlocks({ rich, plain }: { rich: RichText | undefined; pla
   if (rich && rich.length > 0) {
     const document = toProse(rich)
     const content = (document.content ?? []) as never[]
-    if (content.length > 0) return <DocView content={content} />
+    if (content.length > 0) return <DocView content={content} hyphenate />
   }
-  return <p>{plain}</p>
+  return <p>{hyphenateHungarian(plain)}</p>
 }

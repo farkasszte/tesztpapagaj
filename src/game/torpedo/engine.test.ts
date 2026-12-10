@@ -88,15 +88,16 @@ describe('Torpedó játékmotor', () => {
     expect(engine.fireShot('b', 5, 5).ok).toBe(false)
   })
 
-  test('azonnali győzelem az ellenfél összes hajójának (8 cella) elsüllyesztésével', () => {
+  test('azonnali győzelem az ellenfél összes hajójának elsüllyesztésével (4×4 és 6×6)', () => {
     const engine = new TorpedoEngine(
       createTorpedoSession({
         code: '',
         title: 'Kivetítő',
-        questions: Array.from({ length: 10 }, (_, i) => q(`k${i}`)),
+        questions: Array.from({ length: 30 }, (_, i) => q(`k${i}`)),
         noDevices: true,
       }),
     )
+    expect(engine.session.boards.b.size).toBe(6)
     expect(engine.start()).toEqual({ ok: true })
 
     const targets = engine.session.boards.b.ships.flatMap((ship) => ship.cells)
@@ -125,13 +126,13 @@ describe('Torpedó játékmotor', () => {
       createTorpedoSession({
         code: '',
         title: 'Szoros csata',
-        questions: [q('u1')],
+        questions: Array.from({ length: 30 }, (_, i) => q(`u${i}`)),
         noDevices: true,
       }),
     )
     expect(engine.start()).toEqual({ ok: true })
 
-    // Előkészítjük a 7-7 találatot mindkét táblán előzetesen
+    // Előkészítjük a 7-7 találatot mindkét 6×6-os táblán előzetesen
     const shipsA = engine.session.boards.a.ships.flatMap((s) => s.cells)
     const shipsB = engine.session.boards.b.ships.flatMap((s) => s.cells)
     for (let i = 0; i < 7; i += 1) {

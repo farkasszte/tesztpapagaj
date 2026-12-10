@@ -133,7 +133,8 @@
 
 /* ── Előkészítő felület: a Tesztpapagáj papírján ─────────────────────────── */
 
-.gq-page { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+.gq-page { max-width: 1180px; margin: 0 auto; padding: 0 0 40px; }
+.gq-page h1 { margin: 0; font-size: 28px; }
 .gq-lead { max-width: 74ch; margin: 6px 0 22px; color: var(--paper-ink-soft); line-height: 1.5; }
 
 .gq-modes { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 0 0 26px; padding: 0; border: 0; }
@@ -156,7 +157,7 @@
 }
 
 .gq-setup { display: grid; grid-template-columns: 1fr; gap: 18px; }
-@media (min-width: 1024px) { .gq-setup { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; } }
+@media (min-width: 1024px) { .gq-setup { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: start; } }
 
 .gq-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .gq-field > label, .gq-field > .gq-label { font-size: 13px; font-weight: 700; color: var(--paper-ink-soft); }
@@ -482,7 +483,7 @@
 @media (min-width: 1600px) { .gq-answer { min-height: 138px; padding: 22px 36px; } }
 .gq-answer .doc-content {
   font-family: var(--game-text); font-weight: 600; font-size: calc(clamp(22px, 1.7vw, 38px) * var(--gq-text, 1)); line-height: 1.2;
-  overflow-wrap: anywhere; text-shadow: 0 1px 1px rgb(0 0 0 / 0.25);
+  overflow-wrap: break-word; hyphens: manual; -webkit-hyphens: manual; text-shadow: 0 1px 1px rgb(0 0 0 / 0.25);
 }
 @media (min-width: 1600px) { .gq-answer .doc-content { font-size: calc(38px * var(--gq-text, 1)); } }
 .gq-answer .doc-content p { margin: 0; }
@@ -3228,18 +3229,52 @@ select.gq-input-small { text-align: center; }
 
 /* ── Torpedó (kétcsapatos flottapárbaj) ───────────────────────────────────── */
 
+.gq-torpedo-stage {
+  padding: 20px 28px 24px;
+  gap: 14px;
+}
+
 .gq-torpedo-arena {
   display: grid;
   grid-template-columns: 1fr;
+  grid-template-areas:
+    'a'
+    'center'
+    'b';
   gap: 16px;
   width: 100%;
-  max-width: 1060px;
-  margin: 0 auto 14px;
+  max-width: 1440px;
+  margin: 0 auto;
+  align-items: start;
 }
 
-@media (min-width: 780px) {
+.gq-torpedo-side[data-team='a'] {
+  grid-area: a;
+}
+
+.gq-torpedo-center {
+  grid-area: center;
+  min-width: 0;
+}
+
+.gq-torpedo-side[data-team='b'] {
+  grid-area: b;
+}
+
+@media (min-width: 720px) {
   .gq-torpedo-arena {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'a b'
+      'center center';
+  }
+}
+
+@media (min-width: 1024px) {
+  .gq-torpedo-arena {
+    grid-template-columns: minmax(250px, 310px) minmax(0, 1fr) minmax(250px, 310px);
+    grid-template-areas: 'a center b';
+    align-items: start;
   }
 }
 
@@ -3301,13 +3336,8 @@ select.gq-input-small { text-align: center; }
   color: var(--paper-low);
 }
 
-.gq-torpedo-shot-pill {
-  font-size: 12px;
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--or);
-  color: var(--night);
+.gq-torpedo-side[data-targetable='yes'] {
+  box-shadow: 0 0 0 2px var(--or);
 }
 
 .gq-torpedo-roster {
@@ -3338,7 +3368,7 @@ select.gq-input-small { text-align: center; }
 
 .gq-torpedo-grid {
   display: grid;
-  grid-template-columns: 24px repeat(6, minmax(34px, 44px));
+  grid-template-columns: 20px repeat(var(--torpedo-cols, 6), minmax(28px, 38px));
   gap: 4px;
   align-items: center;
 }
@@ -3448,12 +3478,39 @@ button.gq-torpedo-cell:hover:not(:disabled) {
 
 .gq-torpedo-panel {
   width: 100%;
-  max-width: 1060px;
-  margin: 0 auto;
-  padding: 14px 18px;
+  margin: 0;
+  padding: 16px 20px;
   border-radius: 14px;
   background: var(--night-2);
   border: 1px solid var(--cord);
+}
+
+.gq-torpedo-question .gq-prompt {
+  font-size: calc(clamp(22px, 2.2vw, 36px) * var(--gq-text, 1));
+}
+
+.gq-torpedo-question .gq-choices {
+  gap: 10px;
+}
+
+.gq-torpedo-question .gq-answer {
+  min-height: 76px;
+  padding: 12px 18px;
+  gap: 12px;
+}
+
+.gq-torpedo-question .gq-answer .doc-content {
+  font-size: calc(clamp(18px, 1.45vw, 28px) * var(--gq-text, 1));
+}
+
+.gq-torpedo-question .gq-letter {
+  width: 36px;
+  height: 36px;
+  font-size: 20px;
+}
+
+.gq-torpedo-question .gq-foot {
+  margin-top: 12px;
 }
 
 .gq-torpedo-award-bar {
@@ -3464,16 +3521,29 @@ button.gq-torpedo-cell:hover:not(:disabled) {
 }
 
 .gq-torpedo-award-label {
+  flex-basis: 100%;
   font-size: 14px;
   color: var(--paper-low);
 }
 
 .gq-torpedo-award-a {
   background: var(--azure);
+  color: var(--paper);
+}
+
+.gq-torpedo-award-a:hover {
+  background: color-mix(in srgb, var(--azure) 80%, var(--night));
+  color: var(--paper);
 }
 
 .gq-torpedo-award-b {
   background: var(--gules);
+  color: var(--paper);
+}
+
+.gq-torpedo-award-b:hover {
+  background: color-mix(in srgb, var(--gules) 80%, var(--night));
+  color: var(--paper);
 }
 
 .gq-torpedo-aiming,
@@ -3632,6 +3702,15 @@ button.gq-torpedo-cell:hover:not(:disabled) {
   grid-template-columns: 1fr;
   gap: 10px;
   margin-top: 10px;
+}
+
+.gq-stage .doc-content,
+.gq-stu .doc-content,
+.gq-stu-prompt,
+.gq-stu-choice-words {
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  overflow-wrap: break-word;
 }
 
 @media (min-width: 560px) {

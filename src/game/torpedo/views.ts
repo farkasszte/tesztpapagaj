@@ -1,14 +1,12 @@
 import { richShown, type RichQuestion } from '../rich-text'
 import {
+  boardSizeOf,
   coordKey,
   countHits,
   countSunkShips,
   oppositeTeam,
-  TOTAL_SHIP_CELLS,
 } from './board'
 import {
-  TORPEDO_FLEET,
-  TORPEDO_GRID_SIZE,
   type Coord,
   type TorpedoBoard,
   type TorpedoPhase,
@@ -161,13 +159,13 @@ function buildBoardView(
           cells: ship.cells.map((c) => ({ ...c })),
         }))
   return {
-    size: TORPEDO_GRID_SIZE,
+    size: boardSizeOf(board),
     shots: board.shotsReceived.map((s) => ({ ...s })),
     ships,
     hits: countHits(board),
     sunk: countSunkShips(board),
-    totalShips: TORPEDO_FLEET.length,
-    totalShipCells: TOTAL_SHIP_CELLS,
+    totalShips: board.ships.length,
+    totalShipCells: board.ships.reduce((sum, ship) => sum + ship.size, 0),
     votes: summarizeVotes(options.votes),
   }
 }

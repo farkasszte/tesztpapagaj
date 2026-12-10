@@ -4,6 +4,8 @@ import type { Question } from '../types'
 import {
   allShipsSunk,
   applyShotToBoard,
+  boardSizeForQuestions,
+  boardSizeOf,
   coordKey,
   countHits,
   countSunkShips,
@@ -59,6 +61,8 @@ export function createTorpedoSession(input: {
     }
   }
 
+  const boardSize = boardSizeForQuestions(questions.length)
+
   return {
     mode: 'torpedo',
     version: 1,
@@ -69,8 +73,8 @@ export function createTorpedoSession(input: {
     settings,
     questions,
     boards: {
-      a: createTorpedoBoard(clock.random),
-      b: createTorpedoBoard(clock.random),
+      a: createTorpedoBoard(boardSize, clock.random),
+      b: createTorpedoBoard(boardSize, clock.random),
     },
     players: [],
     phase: 'LOBBY',
@@ -371,8 +375,8 @@ export class TorpedoEngine {
     const player = this.player(playerId)
     if (!player) return no('Join the game first.')
     if (s.pendingShots[player.teamId] <= 0) return no('Your team has no shot this round.')
-    if (!inBounds(col, row)) return no('Pick a square on the grid.')
     const targetBoard = s.boards[oppositeTeam(player.teamId)]
+    if (!inBounds(col, row, boardSizeOf(targetBoard))) return no('Pick a square on the grid.')
     if (hasShotAt(targetBoard, col, row)) return no('That square has already been shot.')
 
     s.aimVotes[player.teamId][playerId] = { col, row }
@@ -382,10 +386,11 @@ export class TorpedoEngine {
   topVotedCoord(teamId: TorpedoTeamId): Coord | null {
     const s = this.session
     const targetBoard = s.boards[oppositeTeam(teamId)]
+    const size = boardSizeOf(targetBoard)
     const counts = new Map<string, { coord: Coord; count: number; order: number }>()
     let order = 0
     for (const coord of Object.values(s.aimVotes[teamId])) {
-      if (!inBounds(coord.col, coord.row) || hasShotAt(targetBoard, coord.col, coord.row)) continue
+      if (!inBounds(coord.col, coord.row, size) || hasShotAt(targetBoard, coord.col, coord.row)) continue
       const key = coordKey(coord.col, coord.row)
       const entry = counts.get(key)
       if (entry) {
@@ -410,9 +415,9 @@ export class TorpedoEngine {
     const s = this.session
     if (s.phase !== 'AIMING') return no('Wait for the aiming phase.')
     if (s.pendingShots[shooter] <= 0) return no('This team has no shot left in this round.')
-    if (!inBounds(col, row)) return no('Pick a square on the grid.')
     const target = oppositeTeam(shooter)
     const targetBoard = s.boards[target]
+    if (!inBounds(col, row, boardSizeOf(targetBoard))) return no('Pick a square on the grid.')
     if (hasShotAt(targetBoard, col, row)) return no('That square has already been shot.')
 
     const applied = applyShotToBoard(targetBoard, col, row, s.index + 1)

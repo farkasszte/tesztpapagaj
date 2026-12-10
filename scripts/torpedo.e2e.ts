@@ -139,6 +139,18 @@ test('Torpedó kivetítés: két csapat, válasz felfedés, lövés engedélyez�
   await expect(stage.getByText('Alfa')).toBeVisible()
   await expect(stage.getByText('Béta')).toBeVisible()
 
+  // Asztali szélességen a két tábla bal és jobb oldalon áll, a kérdés pedig közöttük fér el.
+  const boxA = await stage.getByRole('region', { name: 'Alfa' }).boundingBox()
+  const boxB = await stage.getByRole('region', { name: 'Béta' }).boundingBox()
+  const boxQ = await stage.locator('.gq-torpedo-question').boundingBox()
+  const showBtn = stage.getByRole('button', { name: /Show the answer|Mutasd a választ/i })
+  const boxShow = await showBtn.boundingBox()
+  const viewport = page.viewportSize()!
+  expect(boxA && boxB && boxQ && boxShow).toBeTruthy()
+  expect(boxA!.x + boxA!.width).toBeLessThanOrEqual(boxQ!.x + 4)
+  expect(boxQ!.x + boxQ!.width).toBeLessThanOrEqual(boxB!.x + 4)
+  expect(boxShow!.y + boxShow!.height).toBeLessThanOrEqual(viewport.height)
+
   // Kérdés felfedése, majd Alfa jó választ kap -> 1 lövés
   await stage.getByRole('button', { name: /Show the answer|Mutasd a választ/i }).click()
   await stage.getByRole('button', { name: /Alfa.*Shoot|Alfa jó/i }).click()

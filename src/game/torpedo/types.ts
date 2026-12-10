@@ -1,10 +1,18 @@
 import type { Question } from '../types'
 
-/** A Torpedó tábla mérete: 6×6 mező (A–F oszlop, 1–6 sor). */
-export const TORPEDO_GRID_SIZE = 6
+export type TorpedoGridSize = 4 | 5 | 6
 
-/** A flotta hajóméretei sorrendben: 1 háromfős, 2 kétfős, 1 egyfős (összesen 8 mező). */
-export const TORPEDO_FLEET = [3, 2, 2, 1] as const
+/** Alapértelmezett rácsszélesség (30+ kérdésnél). */
+export const TORPEDO_GRID_SIZE: TorpedoGridSize = 6
+
+/** Táblaméretre szabott hajóméretek, átfedés és érintkezés nélkül elhelyezhető flották. */
+export const TORPEDO_FLEETS: Record<TorpedoGridSize, readonly number[]> = {
+  4: [2, 2, 1],
+  5: [3, 2, 2],
+  6: [3, 2, 2, 1],
+}
+
+export const TORPEDO_FLEET = TORPEDO_FLEETS[TORPEDO_GRID_SIZE]
 
 export const TORPEDO_COLS = ['A', 'B', 'C', 'D', 'E', 'F'] as const
 
@@ -33,6 +41,7 @@ export type TorpedoReceivedShot = {
 }
 
 export type TorpedoBoard = {
+  size?: TorpedoGridSize
   ships: TorpedoShip[]
   shotsReceived: TorpedoReceivedShot[]
 }

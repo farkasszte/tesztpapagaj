@@ -6,7 +6,8 @@
 // are the Crepe/Milkdown ones, and anything unrecognised falls back to its
 // children rather than disappearing.
 
-import { useContext, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
+import { hyphenateHungarian } from '../game/hyphenate-hu'
 import katex from 'katex'
 import { isCentred } from './centring'
 import { pendingImageOf, type PendingImageReference, type ProseMirrorJSON } from './question-doc'
@@ -160,7 +161,7 @@ function renderNode(node: ProseMirrorJSON, key: number): ReactNode {
   const align = isCentred(node) ? 'center' : undefined
   switch (node.type) {
     case 'text':
-      return <span key={key}>{withMarks(node, text(node.text))}</span>
+      return <TextNode key={key} node={node} />
     case 'hardbreak':
       return <br key={key} />
     case 'paragraph': {
@@ -297,17 +298,45 @@ export function PictureNeeded({ pending, inline = false }: { pending: PendingIma
   )
 }
 
+const HyphenateContext = createContext(false)
+
+/**
+ * Engedélyezi a magyar helyesírás szerinti feltételes elválasztást a kvízjátékok
+ * kérdésein és válaszain belüli összes `DocView`-ra, a nyomtatási és PDF-mérés
+ * érintetlenül hagyásával.
+ */
+export function DocHyphenateProvider({
+  enabled = true,
+  children,
+}: {
+  enabled?: boolean
+  children: ReactNode
+}) {
+  return <HyphenateContext.Provider value={enabled}>{children}</HyphenateContext.Provider>
+}
+
+function TextNode({ node }: { node: ProseMirrorJSON }) {
+  const hyphenate = useContext(HyphenateContext)
+  const marks = Array.isArray(node.marks) ? (node.marks as ProseMirrorJSON[]) : []
+  const skip = marks.some((mark) => mark.type === 'inlineCode' || mark.type === 'link')
+  const raw = text(node.text)
+  return <span>{withMarks(node, hyphenate && !skip ? hyphenateHungarian(raw) : raw)}</span>
+}
+
 /** The blocks of a question document, rendered read-only. */
 export function DocView({
   content,
   className,
+  hyphenate,
 }: {
   content: readonly ProseMirrorJSON[]
   className?: string
+  hyphenate?: boolean
 }) {
-  return (
+  const rendered = (
     <div className={['doc-content', className].filter(Boolean).join(' ')}>
       {content.map((node, index) => renderNode(node, index))}
     </div>
   )
+  return hyphenate === undefined ? rendered : <HyphenateContext.Provider value={hyphenate}>{rendered}</HyphenateContext.Provider>
 }

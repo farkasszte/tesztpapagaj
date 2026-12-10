@@ -1,29 +1,97 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- G: papagájfej profilban, horgas csőrrel, bóbitával -->
-  <defs>
-    <clipPath id="g-head">
-      <path d="M31 14
-               C21 14 14 21 14 31
-               C14 41 21 48 31 48
-               C41 48 47 41 47 31
-               C47 21 41 14 31 14 Z"/>
-      <path d="M26 16 C22 9 22 4 25 2 C28 6 29 11 30 15 Z"/>
-      <path d="M32 15 C31 8 33 3 36 2 C37 7 36 12 34 16 Z"/>
-      <path d="M38 17 C40 11 44 7 47 7 C46 12 43 16 40 18 Z"/>
-    </clipPath>
-  </defs>
-  <g clip-path="url(#g-head)">
-    <rect x="0" y="0" width="64" height="26" fill="#CE2939"/>
-    <rect x="0" y="26" width="64" height="10" fill="#FFFFFF"/>
-    <rect x="0" y="36" width="64" height="28" fill="#477050"/>
-  </g>
-  <path d="M45 24 C51 24 57 28 58 32 C58.6 35 56 37.6 52 38.4 C49 39 46 37 45.4 34 Z" fill="#CE2939"/>
-  <path d="M45 24 C51 24 57 28 58 32 C58.6 35 56 37.6 52 38.4 C49 39 46 37 45.4 34 Z" fill="none" stroke="#1B1B1B" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M47.5 33.5 C50 34 53 34.4 56 34" fill="none" stroke="#1B1B1B" stroke-width="1.7" stroke-linecap="round"/>
-  <path d="M31 14 C21 14 14 21 14 31 C14 41 21 48 31 48 C41 48 47 41 47 31 C47 21 41 14 31 14 Z"
-        fill="none" stroke="#1B1B1B" stroke-width="2.4"/>
-  <path d="M26 16 C22 9 22 4 25 2 C28 6 29 11 30 15" fill="none" stroke="#1B1B1B" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M32 15 C31 8 33 3 36 2 C37 7 36 12 34 16" fill="none" stroke="#1B1B1B" stroke-width="2.2" stroke-linejoin="round"/>
-  <path d="M38 17 C40 11 44 7 47 7 C46 12 43 16 40 18" fill="none" stroke="#1B1B1B" stroke-width="2.2" stroke-linejoin="round"/>
-  <circle cx="36" cy="27" r="3.4" fill="#1B1B1B"/>
+  <!-- Hátraívelő bóbita -->
+  <path
+    d="M27 13 C23 7 16 5 11.5 7 C15.5 10.2 19 13 22 15.5 Z"
+    fill="#CE2939"
+    stroke="#1B1B1B"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M32 13 C29.5 6.8 24.5 4 19.5 5 C23.5 8 26 11 27 14 Z"
+    fill="#E04352"
+    stroke="#1B1B1B"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Test és fej alapja: lágyan ívelt mell- és farok-lefutással -->
+  <path
+    d="M30 13
+       C20 13 13 21 12 33
+       C11 43 11 50 15 56
+       C18 59 29 59 35 56
+       C39 53 40 43 39.5 34
+       C40.5 28 40 24 39 20
+       C37 15 34.5 13 30 13 Z"
+    fill="#CE2939"
+  />
+
+  <!-- Zöld szárnyív -->
+  <path
+    d="M14.5 55.5
+       C11 46.5 13.5 38 22 36
+       C29 35 33 41.5 31 50.5
+       C30 54 27.5 57.5 23.5 58
+       C19 58.2 16 57.2 14.5 55.5 Z"
+    fill="#477050"
+    stroke="#1B1B1B"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Fehér arapapagáj-arcfolt -->
+  <path
+    d="M26 19
+       C31.5 17.5 38 19.5 39.5 25.5
+       C40 31 35.5 34.8 29.5 34
+       C24.2 33 21.8 28 22.8 23.5
+       C23.4 21 24.4 19.5 26 19 Z"
+    fill="#FFFFFF"
+    stroke="#1B1B1B"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Külső kontúr, pontosan a csőr tövéhez zárva -->
+  <path
+    d="M39.5 34
+       C40 43 39 53 35 56
+       C29 59 18 59 15 56
+       C11 50 11 43 12 33
+       C13 21 20 13 30 13
+       C34.5 13 37 15 39 20"
+    fill="none"
+    stroke="#1B1B1B"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Alsó csőrkáva -->
+  <path
+    d="M37.8 30.5 C43.2 30.5 47.2 32.5 47.8 35.5 C45.8 38.2 40.4 37.8 37.6 34.5 Z"
+    fill="#C47F17"
+    stroke="#1B1B1B"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Horgas felső csőr -->
+  <path
+    d="M38.2 20
+       C47.8 19.5 55.2 25 55.8 33.5
+       C56 37.2 54.4 40 51.8 41.2
+       C51.2 36.8 48 33.2 41.8 32.2
+       C39.6 31.8 38 30.6 37.8 28.5
+       C37.6 25 37.8 22 38.2 20 Z"
+    fill="#E8A328"
+    stroke="#1B1B1B"
+    stroke-width="2.3"
+    stroke-linejoin="round"
+  />
+
+  <!-- Kifejező szem fényfolttal -->
+  <circle cx="31" cy="25.5" r="3.4" fill="#1B1B1B" />
+  <circle cx="32.2" cy="24.2" r="1.2" fill="#FFFFFF" />
 </svg>

@@ -36,10 +36,11 @@ describe('Torpedó nézetek és rejtett flotta védelme', () => {
     expect(stageActive.teams.b.board.ships).toEqual([])
 
     // A kék diák nézetén a targetBoard.ships teljesen üres (még nincs süllyedt hajó),
-    // míg az ownBoard.ships csak a saját kék flottát tartalmazza.
+    // míg az ownBoard.ships csak a saját 4×4-es kék flottát tartalmazza (3 hajó).
     const blueView = buildTorpedoStudentView(engine.session, blue.player.id)!
+    expect(blueView.me.targetBoard.size).toBe(4)
     expect(blueView.me.targetBoard.ships).toEqual([])
-    expect(blueView.me.ownBoard.ships).toHaveLength(4)
+    expect(blueView.me.ownBoard.ships).toHaveLength(3)
 
     // Egyezésellenőrzés: a Vörös csapat ép hajóinak egyetlen koordinátája sem
     // szerepelhet a Kék játékos targetBoard nézetében játék közben.
@@ -66,8 +67,8 @@ describe('Torpedó nézetek és rejtett flotta védelme', () => {
     const blueEnded = buildTorpedoStudentView(engine.session, blue.player.id)!
     const stageEnded = buildTorpedoStageView(engine.session)
     expect(blueEnded.phase).toBe('ENDED')
-    expect(blueEnded.me.targetBoard.ships).toHaveLength(4)
-    expect(stageEnded.teams.a.board.ships).toHaveLength(4)
-    expect(stageEnded.teams.b.board.ships).toHaveLength(4)
+    expect(blueEnded.me.targetBoard.ships).toHaveLength(3)
+    expect(stageEnded.teams.a.board.ships).toHaveLength(3)
+    expect(stageEnded.teams.b.board.ships).toHaveLength(3)
   })
 })

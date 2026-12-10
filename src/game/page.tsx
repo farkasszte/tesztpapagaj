@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AppShell } from '../app-shell'
+import { DocHyphenateProvider } from '../editor/doc-view'
 import type { PersistentStorageStatus } from '../storage/durable-storage'
 import { ChampionStage } from './champion-stage'
 import { PerilStage } from './peril-stage'
@@ -400,7 +401,7 @@ export function GamePage({
           bankId={bankId}
         />
       )
-    return createPortal(stage, document.body)
+    return createPortal(<DocHyphenateProvider>{stage}</DocHyphenateProvider>, document.body)
   }
 
   return (
@@ -515,7 +516,6 @@ export function GamePage({
                   </option>
                 ))}
               </select>
-              <p className="gq-hint">{t('game.chooseBankHint')}</p>
             </div>
 
             {mode === 'split' ? (
@@ -595,7 +595,7 @@ export function GamePage({
               </div>
             ) : null}
             {mode === 'torpedo' ? (
-              <div className="gq-torpedo-setup">
+              <>
                 <div className="gq-field">
                   <label htmlFor="gq-torpedo-team-a">{t('game.torpedo.teamALabel')}</label>
                   <input
@@ -616,20 +616,7 @@ export function GamePage({
                     onChange={(event) => setTorpedoTeamB(event.target.value)}
                   />
                 </div>
-                {devices ? (
-                  <div className="gq-field">
-                    <label htmlFor="gq-torpedo-assign">{t('game.torpedo.teamAssign')}</label>
-                    <select
-                      id="gq-torpedo-assign"
-                      value={torpedoAssign}
-                      onChange={(event) => setTorpedoAssign(event.target.value as 'auto' | 'manual')}
-                    >
-                      <option value="auto">{t('game.torpedo.assignAuto')}</option>
-                      <option value="manual">{t('game.torpedo.assignManual')}</option>
-                    </select>
-                  </div>
-                ) : null}
-              </div>
+              </>
             ) : null}
             <div className="gq-checks">
               <label>
@@ -644,6 +631,11 @@ export function GamePage({
                 />
                 {t('game.shuffleAnswers')}
               </label>
+            </div>
+          </div>
+
+          <div hidden={mode === 'flashcard'}>
+            <div className="gq-checks">
               <label hidden={needsDevices}>
                 <input
                   type="checkbox"
@@ -690,6 +682,19 @@ export function GamePage({
                   />
                   {t('game.showCounts')}
                 </label>
+              ) : null}
+              {mode === 'torpedo' && devices ? (
+                <div className="gq-field">
+                  <label htmlFor="gq-torpedo-assign">{t('game.torpedo.teamAssign')}</label>
+                  <select
+                    id="gq-torpedo-assign"
+                    value={torpedoAssign}
+                    onChange={(event) => setTorpedoAssign(event.target.value as 'auto' | 'manual')}
+                  >
+                    <option value="auto">{t('game.torpedo.assignAuto')}</option>
+                    <option value="manual">{t('game.torpedo.assignManual')}</option>
+                  </select>
+                </div>
               ) : null}
               <label className="gq-avatar-style">
                 {t('game.avatar.styleLabel')}

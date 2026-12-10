@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DocHyphenateProvider } from '../editor/doc-view'
 import type { ClassicView } from './classic/views'
 import type { View } from './views'
 import type { PerilView } from './peril/views'
@@ -434,50 +435,54 @@ export function GameStudent({ initialCode = '' }: { initialCode?: string }) {
   if (view) {
     if (view.mode === 'champion') {
       return (
-        <ChampionStudentGame
-          view={view}
-          nickname={nickname}
-          avatar={avatar}
-          onRollAvatar={rollAvatar}
-          problem={problem}
-          sent={sent?.[0] ?? null}
-          onAnswer={(attemptId, choice) => {
-            setSent([choice])
-            reply({ kind: 'answer', attemptId, choice })
-          }}
-          onOneAnswer={(attemptId, choice) => {
-            setSent([choice])
-            reply({ kind: 'one', attemptId, choice })
-          }}
-          onHelp={(help: Help) => reply({ kind: 'help', help })}
-          onPoll={(choice) => reply({ kind: 'poll', choice })}
-          onVote={(candidateId) => reply({ kind: 'vote', candidateId })}
-        />
+        <DocHyphenateProvider>
+          <ChampionStudentGame
+            view={view}
+            nickname={nickname}
+            avatar={avatar}
+            onRollAvatar={rollAvatar}
+            problem={problem}
+            sent={sent?.[0] ?? null}
+            onAnswer={(attemptId, choice) => {
+              setSent([choice])
+              reply({ kind: 'answer', attemptId, choice })
+            }}
+            onOneAnswer={(attemptId, choice) => {
+              setSent([choice])
+              reply({ kind: 'one', attemptId, choice })
+            }}
+            onHelp={(help: Help) => reply({ kind: 'help', help })}
+            onPoll={(choice) => reply({ kind: 'poll', choice })}
+            onVote={(candidateId) => reply({ kind: 'vote', candidateId })}
+          />
+        </DocHyphenateProvider>
       )
     }
     if (view.mode === 'peril') {
       return (
-        <PerilStudentGame
-          view={view}
-          nickname={nickname}
-          avatar={avatar}
-          onRollAvatar={rollAvatar}
-          problem={problem}
-          sent={sent?.[0] ?? null}
-          onChooseTeam={(teamId) => reply({ kind: 'team', teamId })}
-          onPick={(column, row) => reply({ kind: 'pick', column, row })}
-          onBuzz={() => reply({ kind: 'buzz' })}
-          onWager={(amount) => reply({ kind: 'wager', amount })}
-          onAnswer={(choice) => {
-            setSent([choice])
-            reply({ kind: 'answer', choice })
-          }}
-        />
+        <DocHyphenateProvider>
+          <PerilStudentGame
+            view={view}
+            nickname={nickname}
+            avatar={avatar}
+            onRollAvatar={rollAvatar}
+            problem={problem}
+            sent={sent?.[0] ?? null}
+            onChooseTeam={(teamId) => reply({ kind: 'team', teamId })}
+            onPick={(column, row) => reply({ kind: 'pick', column, row })}
+            onBuzz={() => reply({ kind: 'buzz' })}
+            onWager={(amount) => reply({ kind: 'wager', amount })}
+            onAnswer={(choice) => {
+              setSent([choice])
+              reply({ kind: 'answer', choice })
+            }}
+          />
+        </DocHyphenateProvider>
       )
     }
     if (view.mode === 'torpedo') {
       return (
-        <>
+        <DocHyphenateProvider>
           <TorpedoStudentGame
             view={view}
             sent={sent}
@@ -506,11 +511,11 @@ export function GameStudent({ initialCode = '' }: { initialCode?: string }) {
               onExit={() => setOpenDeck(null)}
             />
           ) : null}
-        </>
+        </DocHyphenateProvider>
       )
     }
     return (
-      <>
+      <DocHyphenateProvider>
         <ClassicStudentGame
           view={view}
           sent={sent}
@@ -537,7 +542,7 @@ export function GameStudent({ initialCode = '' }: { initialCode?: string }) {
             onExit={() => setOpenDeck(null)}
           />
         ) : null}
-      </>
+      </DocHyphenateProvider>
     )
   }
 

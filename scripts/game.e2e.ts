@@ -57,7 +57,7 @@ async function seedBank(
 
 async function openGame(page: Page, mode: string): Promise<void> {
   await go(page, '/jatek')
-  await expect(page.getByRole('heading', { name: 'Quiz game' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible()
   if (mode !== 'Classic') await page.getByRole('button', { name: new RegExp(`^${mode}`) }).click()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
 }
@@ -71,7 +71,7 @@ test('a klasszikus színpad végigjátszható: kérdés, felfedés, jelentés', 
   await expect(page.getByText('2 of 2 questions can be played.')).toBeVisible()
   await openGame(page, 'Classic')
 
-  const stage = page.getByRole('dialog', { name: 'Quiz game' })
+  const stage = page.getByRole('dialog', { name: 'Games' })
   await expect(stage).toBeVisible()
   await expect(stage.getByText('Question 1 of 2')).toBeVisible()
   await expect(stage.getByText('Which gas do plants take in?')).toBeVisible()
@@ -119,8 +119,8 @@ test('a klasszikus színpad végigjátszható: kérdés, felfedés, jelentés', 
   await stage.getByRole('button', { name: 'Finish' }).click()
   await expect(stage.getByText('That is every question!')).toBeVisible()
 
-  await stage.getByRole('button', { name: 'Back to the quiz game' }).click()
-  await expect(page.getByRole('heading', { name: 'Quiz game' })).toBeVisible()
+  await stage.getByRole('button', { name: 'Back to games' }).click()
+  await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible()
 })
 
 test('a bajnok színpad végigviszi a menetet: osztály tippje, bajnok válasza, felfedés', async ({ page }) => {
@@ -233,7 +233,7 @@ test('a válaszok sorrendje kevert, és a tanár visszaadhatja a bank sorrendjé
   // Alapból kevert: a kártyák sorrendje nem a banké.
   await expect(page.getByLabel('Shuffle the answers')).toBeChecked()
   await openGame(page, 'Classic')
-  const stage = page.getByRole('dialog', { name: 'Quiz game' })
+  const stage = page.getByRole('dialog', { name: 'Games' })
   const shuffled = await answers(stage)
   expect([...shuffled].sort()).toEqual(['Carbon dioxide', 'Helium', 'Oxygen'])
   expect(shuffled).not.toEqual(['Oxygen', 'Carbon dioxide', 'Helium'])
@@ -241,8 +241,8 @@ test('a válaszok sorrendje kevert, és a tanár visszaadhatja a bank sorrendjé
   await stage.getByRole('button', { name: 'Show the answer' }).click()
   await expect(stage.locator('.gq-answer[data-state="correct"]')).toHaveText(/Carbon dioxide/)
   await stage.getByRole('button', { name: 'Finish' }).click()
-  await stage.getByRole('button', { name: 'Back to the quiz game' }).click()
-  await expect(page.getByRole('heading', { name: 'Quiz game' })).toBeVisible()
+  await stage.getByRole('button', { name: 'Back to games' }).click()
+  await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible()
 
   // Kikapcsolva a bank saját sorrendje áll a színpadon.
   await page.getByLabel('Shuffle the answers').uncheck()
@@ -251,7 +251,7 @@ test('a válaszok sorrendje kevert, és a tanár visszaadhatja a bank sorrendjé
   // jelölőt az alapértelmezettre, és nem azt mérnénk, amit kértünk.
   await page.getByRole('button', { name: /^Classic/ }).click()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
-  const kept = page.getByRole('dialog', { name: 'Quiz game' })
+  const kept = page.getByRole('dialog', { name: 'Games' })
   expect(await answers(kept)).toEqual(['Oxygen', 'Carbon dioxide', 'Helium'])
   await expect(kept.locator('.gq-answer').first()).toHaveAttribute('aria-label', 'A: Oxygen')
 })
@@ -262,7 +262,7 @@ test('a színpad fókuszcsapdája: a Tab nem visz ki a párbeszédből', async (
     questions: [THREE('f1', 'Which gas do plants take in?'), THREE('f2', 'Which gas do plants give off?')],
   })
   await openGame(page, 'Classic')
-  const stage = page.getByRole('dialog', { name: 'Quiz game' })
+  const stage = page.getByRole('dialog', { name: 'Games' })
   await expect(stage).toBeVisible()
   await expect
     .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.gq-stage'))))
@@ -284,7 +284,7 @@ test('a színpadon a háttérzene vezérlője elérhető és kezeli a némítás
     questions: [THREE('m1', 'What is ambient music?')],
   })
   await openGame(page, 'Classic')
-  const stage = page.getByRole('dialog', { name: 'Quiz game' })
+  const stage = page.getByRole('dialog', { name: 'Games' })
   await expect(stage).toBeVisible()
 
   const ambient = stage.locator('.gq-ambient-control')

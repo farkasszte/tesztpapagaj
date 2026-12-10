@@ -93,7 +93,7 @@ test('a tanár körözéseinek száma egy játék alatt', async ({ page }) => {
   await expect(lobby.getByText('1 joined')).toBeVisible()
   await lobby.getByRole('button', { name: 'Start the game' }).click()
 
-  const stage = page.getByRole('dialog', { name: 'Quiz game' })
+  const stage = page.getByRole('dialog', { name: 'Games' })
   for (let index = 0; index < 2; index += 1) {
     await expect(stage.locator('.gq-answer')).toHaveCount(3)
     for (const student of students) {

@@ -111,17 +111,12 @@ export function TorpedoStage({
     const topVote = canShootHere ? engine.topVotedCoord(attackerId) : null
 
     return (
-      <div className="gq-torpedo-side" data-team={team.id}>
+      <div className="gq-torpedo-side" data-team={team.id} data-targetable={canShootHere ? 'yes' : 'no'}>
         <div className="gq-torpedo-side-head">
           <div className="gq-torpedo-team-title">
             <span className="gq-torpedo-badge" data-team={team.id}>
               {team.name}
             </span>
-            {attacker.pendingShots > 0 && view.phase === 'AIMING' ? (
-              <span className="gq-torpedo-shot-pill" data-active="yes">
-                {t('game.torpedo.shotsLeft', { count: attacker.pendingShots })} ({attacker.name})
-              </span>
-            ) : null}
           </div>
           <div className="gq-torpedo-stats">
             <span>{t('game.torpedo.sunkCount', { sunk: team.board.sunk, total: team.board.totalShips })}</span>
@@ -220,8 +215,7 @@ export function TorpedoStage({
 
       <div className="gq-torpedo-arena">
         {teamPanel(view.teams.a)}
-        {teamPanel(view.teams.b)}
-      </div>
+        <div className="gq-torpedo-center">
 
       {view.phase === 'ENDED' ? (
         <section className="gq-torpedo-panel gq-torpedo-ended">
@@ -436,6 +430,9 @@ export function TorpedoStage({
           </div>
         </section>
       ) : null}
+        </div>
+        {teamPanel(view.teams.b)}
+      </div>
     </div>
   )
 }
