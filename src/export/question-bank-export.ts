@@ -29,7 +29,9 @@ import {
   clampSize,
   legacyRatioOf,
   pictureCropOf,
+  pictureOcclusionsOf,
   type CropBox,
+  type ImageOcclusion,
 } from '../editor/picture-geometry'
 import { t } from '../i18n/index'
 
@@ -115,6 +117,8 @@ export type SemanticNode = {
   authoredSize?: number
   /** A Picture Crop, on a block image with an `asset` only (0.7.0). */
   crop?: CropBox
+  /** Image occlusion boxes on a block image. */
+  occlusions?: ImageOcclusion[]
   /** A Centred paragraph, block image or table (0.9.0); absent is left. */
   align?: 'center'
   /** Importer-only, never written to a record: the Authored Image Size a
@@ -429,6 +433,7 @@ function imageSemanticNode(
   const block = node.type !== 'image'
   const authoredSize = block ? recordSize(attrs, media) : undefined
   const crop = block && media ? pictureCropOf(attrs) : null
+  const occlusions = block ? pictureOcclusionsOf(attrs) : []
   return {
     type: block ? 'block-image' : 'inline-image',
     ...(pending ? { pending } : { asset: media!.id }),
@@ -437,6 +442,7 @@ function imageSemanticNode(
     ...(stringValue(attrs.caption) ? { caption: stringValue(attrs.caption) } : {}),
     ...(authoredSize !== undefined ? { authoredSize } : {}),
     ...(crop ? { crop: { left: crop.left, top: crop.top, right: crop.right, bottom: crop.bottom } } : {}),
+    ...(occlusions.length > 0 ? { occlusions } : {}),
   }
 }
 
@@ -1027,6 +1033,9 @@ function editorPictureAttrs(node: SemanticNode, media: RecordMediaSizes | undefi
   const size = node.pictureSize ?? media?.find((asset) => asset.id === node.asset)
   if (node.crop && size) {
     attrs.crop = { ...node.crop, width: size.width, height: size.height }
+  }
+  if (node.occlusions && node.occlusions.length > 0) {
+    attrs.occlusions = node.occlusions
   }
   return attrs
 }

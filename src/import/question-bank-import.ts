@@ -472,11 +472,16 @@ function copyPicture(node: SemanticNode, context: CopyContext): Partial<Semantic
       : context.currentSize
         ? { authoredSize: node.authoredSize }
         : { legacyRatio: node.authoredSize }
-  if (!context.crops || node.crop === undefined) return size
+  const occlusions =
+    node.type === 'block-image' && Array.isArray(node.occlusions) && node.occlusions.length > 0
+      ? { occlusions: node.occlusions.map((item) => ({ ...item })) }
+      : {}
+  if (!context.crops || node.crop === undefined) return { ...size, ...occlusions }
   const { left, top, right, bottom } = node.crop
   const pictureSize = node.asset !== undefined ? context.media.get(node.asset) : undefined
   return {
     ...size,
+    ...occlusions,
     crop: { left, top, right, bottom },
     ...(pictureSize ? { pictureSize: { width: pictureSize.width, height: pictureSize.height } } : {}),
   }

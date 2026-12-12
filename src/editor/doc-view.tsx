@@ -11,7 +11,16 @@ import { hyphenateHungarian } from '../game/hyphenate-hu'
 import katex from 'katex'
 import { isCentred } from './centring'
 import { pendingImageOf, type PendingImageReference, type ProseMirrorJSON } from './question-doc'
-import { keptAspect, legacyRatioOf, pictureCropOf, pictureKey as pictureKeyOf, pictureSizeOf, type PictureCrop } from './picture-geometry'
+import {
+  keptAspect,
+  legacyRatioOf,
+  pictureCropOf,
+  pictureKey as pictureKeyOf,
+  pictureOcclusionsOf,
+  pictureSizeOf,
+  type ImageOcclusion,
+  type PictureCrop,
+} from './picture-geometry'
 import { SheetPicture } from '../export/sheet-pieces'
 import { PictureSlotContext } from './picture-slot'
 import { BLANK_LINE } from './blank'
@@ -96,7 +105,49 @@ function legacyImageStyle(ratio: number): CSSProperties | undefined {
   return ratio === 1 ? undefined : { zoom: ratio, maxWidth: `calc(100% * ${Math.min(1, ratio)})` }
 }
 
-function croppedPicture(src: string, alt: string, size: number, crop: PictureCrop): ReactNode {
+const OcclusionRevealContext = createContext(false)
+
+/** A tanulókártya hátoldalán áttetszővé teszi a képkitakarásokat, hogy látszódjon a megoldás. */
+export function OcclusionRevealProvider({
+  revealed = true,
+  children,
+}: {
+  revealed?: boolean
+  children: ReactNode
+}) {
+  return <OcclusionRevealContext.Provider value={revealed}>{children}</OcclusionRevealContext.Provider>
+}
+
+function OcclusionBoxes({ occlusions }: { occlusions: readonly ImageOcclusion[] }) {
+  const revealed = useContext(OcclusionRevealContext)
+  return (
+    <>
+      {occlusions.map((occ) => (
+        <span
+          key={occ.id}
+          className="doc-occlusion-box"
+          data-revealed={revealed ? 'true' : undefined}
+          style={{
+            left: percent(occ.left),
+            top: percent(occ.top),
+            width: percent(occ.right - occ.left),
+            height: percent(occ.bottom - occ.top),
+          }}
+        >
+          <span className="doc-occlusion-label">{occ.label}</span>
+        </span>
+      ))}
+    </>
+  )
+}
+
+function croppedPicture(
+  src: string,
+  alt: string,
+  size: number,
+  crop: PictureCrop,
+  occlusions: readonly ImageOcclusion[],
+): ReactNode {
   const width = crop.right - crop.left
   const height = crop.bottom - crop.top
   return (
@@ -111,15 +162,29 @@ function croppedPicture(src: string, alt: string, size: number, crop: PictureCro
           top: percent(-crop.top / height),
         }}
       />
+      {occlusions.length > 0 && <OcclusionBoxes occlusions={occlusions} />}
     </span>
   )
 }
 
-function blockPicture(attrs: Record<string, unknown>, alt: string): ReactNode {
+function BlockPicture({ attrs, alt }: { attrs: Record<string, unknown>; alt: string }) {
   const src = text(attrs.src)
   const size = pictureSizeOf(attrs)
   const crop = pictureCropOf(attrs)
-  if (crop) return croppedPicture(src, alt, size ?? 1, crop)
+  const occlusions = pictureOcclusionsOf(attrs)
+  if (crop) return <>{croppedPicture(src, alt, size ?? 1, crop, occlusions)}</>
+  if (occlusions.length > 0) {
+    const frameStyle: CSSProperties | undefined =
+      size !== null
+        ? { width: percent(size) }
+        : legacyImageStyle(legacyRatioOf(attrs))
+    return (
+      <span className="doc-occluded" style={frameStyle}>
+        <img src={src} alt={alt} />
+        <OcclusionBoxes occlusions={occlusions} />
+      </span>
+    )
+  }
   if (size !== null) return <img src={src} alt={alt} style={{ width: percent(size) }} />
   return <img src={src} alt={alt} style={legacyImageStyle(legacyRatioOf(attrs))} />
 }
@@ -234,7 +299,7 @@ function renderNode(node: ProseMirrorJSON, key: number): ReactNode {
               : <SheetPicture
                   pictureKey={pictureKeyOf(attrs)}
                   plannedSize={pictureSizeOf(attrs)}
-                  render={(size) => blockPicture(size === null ? attrs : { ...attrs, size }, caption)}
+                  render={(size) => <BlockPicture attrs={size === null ? attrs : { ...attrs, size }} alt={caption} />}
                 />}
           </Slot>
           {caption && <figcaption>{caption}</figcaption>}

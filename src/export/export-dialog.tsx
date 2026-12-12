@@ -15,6 +15,7 @@ import {
   versionNamesIn,
 } from './export-versions'
 import { t } from '../i18n/index'
+import { defaultGradeScale, normalizeGradeScale } from './grade-scale'
 
 function progressMessage(progress: PreparationProgress): string {
   return progress.stage === 'planning'
@@ -105,8 +106,15 @@ function ExportSettings({
   const shuffle = configuration.shuffle ?? NO_SHUFFLE
   const shuffling = shufflesAnything(shuffle)
   const versionCount = configuration.versionCount ?? DEFAULT_VERSION_COUNT
+  const gradeScale = configuration.gradeScale ? normalizeGradeScale(configuration.gradeScale) : defaultGradeScale(false)
   const change = (next: Partial<ExportConfiguration>) =>
-    onChange?.({ ...configuration, shuffle, versionCount, ...next })
+    onChange?.({ ...configuration, shuffle, versionCount, gradeScale, ...next })
+  const updateThreshold = (index: number, minPercent: number) => {
+    const nextBands = gradeScale.bands.map((band, bandIndex) =>
+      bandIndex === index ? { ...band, minPercent: Number.isFinite(minPercent) ? minPercent : 0 } : band,
+    )
+    change({ gradeScale: normalizeGradeScale({ ...gradeScale, bands: nextBands }) })
+  }
   const locked = frozen || disabled
 
   return (
@@ -145,6 +153,43 @@ function ExportSettings({
           />
           {t('export.answerKey')}
         </label>
+        <label className="export-grade-toggle">
+          <input
+            type="checkbox"
+            checked={gradeScale.enabled}
+            disabled={locked || !selection.answerKey}
+            onChange={(event) => change({ gradeScale: { ...gradeScale, enabled: event.target.checked } })}
+          />
+          {t('export.gradeScale')}
+        </label>
+        {gradeScale.enabled && selection.answerKey && (
+          <div className="export-grade-bands">
+            {gradeScale.bands.map((band, index) => (
+              <label key={band.label} className="export-grade-band">
+                <span>{band.label}:</span>
+                {index === 0 ? (
+                  <span className="export-grade-fixed">0%</span>
+                ) : (
+                  <>
+                    <input
+                      type="number"
+                      min={gradeScale.bands[index - 1]!.minPercent}
+                      max={100}
+                      step={1}
+                      inputMode="numeric"
+                      aria-label={t('export.gradeThresholdLabel', { label: band.label })}
+                      value={band.minPercent}
+                      disabled={locked}
+                      onChange={(event) => updateThreshold(index, event.target.valueAsNumber)}
+                    />
+                    <span>%</span>
+                  </>
+                )}
+              </label>
+            ))}
+            <p className="export-hint">{t('export.gradeScaleNoPoints')}</p>
+          </div>
+        )}
       </fieldset>
 
       <fieldset className="export-field" disabled={locked} aria-describedby={`${id}-version-hint`}>

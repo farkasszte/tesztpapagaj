@@ -31,7 +31,7 @@ import { RESOLVE_IMAGE_EVENT, configurePendingImages, pendingImageBlockView, pen
 import { ResolveImagesDialog } from './resolve-images-dialog'
 import { configurePictures, pictureKeys, PICTURE_MENU_EVENT, type PictureMenuRequest } from './picture-view'
 import { storedPicture } from './resolved-pictures'
-import { AlignCenter, AlignLeft, Captions, Check, Crop, FileType2, Gauge, Library, MoveRight, Plus, Tags, Trash2 } from 'lucide-react'
+import { AlignCenter, AlignLeft, Captions, Check, Crop, EyeOff, FileType2, Gauge, Library, MoveRight, Plus, Tags, Trash2 } from 'lucide-react'
 import { ContextMenu } from '../context-menu'
 import { keepMultipartParts, multipartMode, multipartPartSchema, multipartPartStemSchema, multipartPartStemView, multipartPartView, multipartPartsSchema, multipartPartsView, multipartSubpartSchema, multipartSubpartView, multipartSubpartsSchema, multipartSubpartsView } from './multipart'
 import { blankIcon, blankSchema, isInBlank, toggleBlank } from './blank-editor'
@@ -816,6 +816,9 @@ export function QuestionDialog({
               disabled: !pictureMenu.centrable,
               onSelect: pictureMenu.toggleCentre,
             },
+            { kind: 'separator' },
+            { kind: 'action', label: t('editor.occludePicture'), icon: <EyeOff />, onSelect: pictureMenu.editOcclusions },
+            { kind: 'action', label: t('editor.clearOcclusions'), icon: <Trash2 />, disabled: !pictureMenu.occluded, onSelect: pictureMenu.clearOcclusions },
           ]}
           onClose={() => setPictureMenu(null)}
         />}

@@ -10,6 +10,8 @@ import {
   type ResultCell,
 } from './game/results'
 import { clearResults, deleteResult, listResults } from './game/results-store'
+import { buildOverallDiagnostics } from './game/diagnostics'
+import { importHomeworkReceipts } from './practice/homework-io'
 
 /**
  * Játékeredmények: a lejátszott vetítések utólag.
@@ -61,6 +63,11 @@ export function ResultsPage({ persistentStorage }: { persistentStorage: Persiste
   const [results, setResults] = useState<GameResult[] | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<'one' | 'all' | null>(null)
+  const [tab, setTab] = useState<'games' | 'questions'>('games')
+  const [hwImportOpen, setHwImportOpen] = useState(false)
+  const [hwCodes, setHwCodes] = useState('')
+  const [hwBusy, setHwBusy] = useState(false)
+  const [hwStatus, setHwStatus] = useState<{ ok?: string; errors: string[] } | null>(null)
 
   const reload = () => {
     void listResults().then((loaded) => {
@@ -87,21 +94,82 @@ export function ResultsPage({ persistentStorage }: { persistentStorage: Persiste
     const winners = players.filter((player) => player.correct === top)
     return { names: winners.map((player) => player.nickname), percent: studentPercentOf(players[0]!, selected?.questions.length ?? 0) }
   }, [players, selected])
+  const overall = useMemo(() => buildOverallDiagnostics(results ?? []), [results])
 
   return (
     <AppShell
       crumbs={[{ label: t('shell.home'), href: '/' }, { label: t('results.title') }]}
       persistentStorage={persistentStorage}
     >
-      <header className="collection-heading">
+      <header className="collection-heading results-heading">
         <h1>{t('results.title')}</h1>
+        <button
+          type="button"
+          className="secondary-button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setHwStatus(null)
+            setHwImportOpen(true)
+          }}
+        >
+          {t('hw.importButton')}
+        </button>
       </header>
+      {results && results.length > 0 && (
+        <div className="results-tabs" role="tablist" aria-label={t('results.title')}>
+          <button
+            type="button"
+            role="tab"
+            className="secondary-button"
+            aria-selected={tab === 'games'}
+            onClick={() => setTab('games')}
+          >
+            {t('results.tabGames')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="secondary-button"
+            aria-selected={tab === 'questions'}
+            onClick={() => setTab('questions')}
+          >
+            {t('results.tabQuestions')}
+          </button>
+        </div>
+      )}
       {results === null ? (
         <p className="site-note">{t('common.loading')}</p>
       ) : results.length === 0 ? (
         <div className="home-empty">
           <h2>{t('results.empty')}</h2>
           <p>{t('results.emptyHint')}</p>
+        </div>
+      ) : tab === 'questions' ? (
+        <div className="results-table-wrap">
+          <table className="results-table results-diagnostics-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('results.question')}</th>
+                <th scope="col">{t('results.diagGames')}</th>
+                <th scope="col">{t('results.diagAnswered')}</th>
+                <th scope="col">{t('results.diagRate')}</th>
+                <th scope="col">{t('results.diagLastGame')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {overall.map((row) => (
+                <tr key={row.id}>
+                  <th scope="row">{row.prompt}</th>
+                  <td>{row.gameCount}</td>
+                  <td>{row.right}/{row.asked}</td>
+                  <td data-cell={row.percent !== null && row.percent < 50 ? 'wrong' : 'right'}>
+                    {row.percent === null ? '–' : `${row.percent}%`}
+                  </td>
+                  <td>{row.lastTitle}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="results-body">
@@ -234,6 +302,89 @@ export function ResultsPage({ persistentStorage }: { persistentStorage: Persiste
               </>
             )}
           </div>
+        </div>
+      )}
+      {hwImportOpen && (
+        <div
+          className="dialog-backdrop"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !hwBusy) setHwImportOpen(false)
+          }}
+        >
+          <section className="question-bank-details-dialog" role="dialog" aria-modal="true" aria-labelledby="hw-import-title">
+            <h2 id="hw-import-title">{t('hw.importTitle')}</h2>
+            <p>{t('hw.importHint')}</p>
+            <textarea
+              rows={5}
+              value={hwCodes}
+              disabled={hwBusy}
+              placeholder={t('hw.importPlaceholder')}
+              onChange={(event) => setHwCodes(event.target.value)}
+            />
+            <label className="secondary-button results-hw-file">
+              <input
+                type="file"
+                multiple
+                accept="application/json,.json"
+                disabled={hwBusy}
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? [])
+                  event.target.value = ''
+                  if (files.length === 0) return
+                  setHwBusy(true)
+                  void Promise.all(files.map((file) => file.text()))
+                    .then((texts) => importHomeworkReceipts(texts))
+                    .then((summary) => {
+                      setHwStatus({
+                        ...(summary.importedCount > 0
+                          ? { ok: t('hw.importDone', { count: summary.importedCount }) }
+                          : {}),
+                        errors: summary.errors,
+                      })
+                      if (summary.importedCount > 0) reload()
+                    })
+                    .finally(() => setHwBusy(false))
+                }}
+              />
+              {t('hw.importFiles')}
+            </label>
+            {hwStatus?.ok && <p className="results-hw-ok">{hwStatus.ok}</p>}
+            {hwStatus?.errors.map((message, index) => (
+              <p key={index} className="home-error" role="alert">{message}</p>
+            ))}
+            <div className="dialog-actions">
+              <button type="button" className="secondary-button" disabled={hwBusy} onClick={() => setHwImportOpen(false)}>
+                {t('common.close')}
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={hwBusy || !hwCodes.trim()}
+                onClick={() => {
+                  const lines = hwCodes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+                  if (lines.length === 0) return
+                  setHwBusy(true)
+                  void importHomeworkReceipts(lines)
+                    .then((summary) => {
+                      setHwStatus({
+                        ...(summary.importedCount > 0
+                          ? { ok: t('hw.importDone', { count: summary.importedCount }) }
+                          : {}),
+                        errors: summary.errors,
+                      })
+                      if (summary.importedCount > 0) {
+                        setHwCodes('')
+                        reload()
+                      }
+                    })
+                    .finally(() => setHwBusy(false))
+                }}
+              >
+                {hwBusy ? t('common.preparing') : t('hw.importSubmit')}
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </AppShell>

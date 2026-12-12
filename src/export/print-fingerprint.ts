@@ -321,7 +321,15 @@ function blockLines(
   }
   if (has(node, 'doc-figure')) {
     const lines: ContentLine[] = []
-    const img = node.children.find((child) => child.name === 'img')
+    const findTag = (current: XmlNode, name: string): XmlNode | undefined => {
+      if (current.name === name) return current
+      for (const child of current.children) {
+        const hit = findTag(child, name)
+        if (hit) return hit
+      }
+      return undefined
+    }
+    const img = findTag(node, 'img')
     lines.push(
       line(
         alignedKind('para', node),

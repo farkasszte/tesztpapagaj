@@ -4,6 +4,7 @@ import { SupportedSources, TextOnlyChoices } from './import-choices'
 import { ImportError } from './import-error'
 import { routeImportFile } from './import-file-route'
 import { importStudentBankFile } from '../bank/student-bank-import'
+import { importHomeworkPackFile } from '../practice/homework-io'
 import { TEST_FILE_TYPES } from './source-file'
 import { navigate } from '../use-route'
 import { t } from '../i18n/index'
@@ -38,6 +39,15 @@ export function ImportFileDrop({
       try {
         const added = await importStudentBankFile(file)
         navigate(`/gyakorlas?bank=${encodeURIComponent(added.bankId)}`)
+      } catch (reason) {
+        setError({ message: reason instanceof Error ? reason.message : String(reason) })
+      }
+      return
+    }
+    if (route.to === 'homework') {
+      try {
+        const added = await importHomeworkPackFile(file)
+        navigate(`/gyakorlas?bank=${encodeURIComponent(added.bankId)}&hazi=1`)
       } catch (reason) {
         setError({ message: reason instanceof Error ? reason.message : String(reason) })
       }

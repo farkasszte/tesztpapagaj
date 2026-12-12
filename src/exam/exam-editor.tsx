@@ -869,7 +869,11 @@ export function ExamEditor({
         <ExportDialog
           configuration={exportDialog.configuration}
           onConfigurationChange={(configuration) => {
-            writeExportPreferences({ format: configuration.format, selection: configuration.selection })
+            writeExportPreferences({
+              format: configuration.format,
+              selection: configuration.selection,
+              ...(configuration.gradeScale ? { gradeScale: configuration.gradeScale } : {}),
+            })
             writeShufflePreferences(examId, {
               shuffle: configuration.shuffle ?? NO_SHUFFLE,
               versionCount: configuration.versionCount ?? DEFAULT_VERSION_COUNT,
@@ -923,6 +927,7 @@ export function ExamEditor({
           configuration={{
             format: reExportRecord.format,
             selection: reExportRecord.selection,
+            ...(reExportRecord.gradeScale ? { gradeScale: reExportRecord.gradeScale } : {}),
             ...(reExportRecord.versions
               ? { shuffle: reExportRecord.shuffle ?? NO_SHUFFLE, versionCount: reExportRecord.versions.length }
               : { shuffle: NO_SHUFFLE, versionCount: 1 }),

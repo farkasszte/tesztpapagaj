@@ -275,3 +275,130 @@
 .practice-review .secondary-button {
   align-self: flex-start;
 }
+
+/* Párosítás és többhézagos kiegészítés a gyakorlóban */
+.practice-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.practice-prompt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-align: left;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.7rem;
+  border: 1.5px solid var(--border, rgb(36 28 23 / 0.2));
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.practice-prompt[data-active='yes'] {
+  border-color: var(--pr-azure);
+  box-shadow: 0 0 0 2px rgb(47 92 140 / 0.18);
+}
+
+.practice-prompt[data-right='yes'] {
+  background: #eef6ef;
+  border-color: #3f6b46;
+}
+
+.practice-prompt[data-right='no'] {
+  background: #fbecea;
+  border-color: #b3402f;
+}
+
+.practice-prompt-text .doc-content {
+  margin: 0;
+}
+
+.practice-prompt-link {
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-gap {
+  flex: 1 1 12rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.practice-gap-number {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-gap[data-right='yes'] input {
+  border-color: #3f6b46;
+  background: #eef6ef;
+}
+
+.practice-gap[data-right='no'] input {
+  border-color: #b3402f;
+  background: #fbecea;
+}
+
+.practice-hw-start {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.practice-hw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.practice-hw-field input {
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border, rgb(36 28 23 / 0.25));
+  font: inherit;
+  background: #fff;
+  color: inherit;
+}
+
+.practice-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--border, rgb(36 28 23 / 0.16));
+  background: #fffaf3;
+}
+
+.practice-receipt h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.practice-receipt-qr {
+  align-self: center;
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border, rgb(36 28 23 / 0.14));
+  background: #fff;
+}
+
+.practice-receipt-code {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border, rgb(36 28 23 / 0.2));
+  font: 0.8rem/1.4 ui-monospace, monospace;
+  background: #fff;
+  color: inherit;
+  resize: none;
+}

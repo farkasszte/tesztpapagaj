@@ -4,17 +4,18 @@ import type { ReactNode } from 'react'
 import { SECTION_LABELS, SECTION_ORDER, createQuestion, duplicateQuestion } from '../exam/exam'
 import type { Question } from '../exam/exam'
 import { QuestionBankPane } from './question-bank-pane'
-import { NO_FILTER, topicOptions, type QuestionBankFilter } from './question-bank-view'
+import { NO_FILTER, browseQuestionBank, isFilterActive, topicOptions, type QuestionBankFilter } from './question-bank-view'
 import { useSelection } from '../editor/use-selection'
 import { useWorkspaceDrag } from '../editor/use-workspace-drag'
 import { ResolveImagesDialog } from '../editor/resolve-images-dialog'
 import { storedPicture } from '../editor/resolved-pictures'
 import { pendingImagesOfQuestions, withStoredPictures, type PendingImageResolution, type StoredPicture } from '../editor/pending-images'
-import { Download, FolderOpen, Import, Pencil, PictureInPicture2, Plus, Search, Undo2, X } from 'lucide-react'
+import { BarChart3, ClipboardCheck, Download, FolderOpen, Import, Pencil, PictureInPicture2, Plus, Search, Undo2, X } from 'lucide-react'
 import { ContextMenu, type MenuPoint } from '../context-menu'
 import { usePopOver } from '../editor/pop-over-context'
 import { navigate } from '../use-route'
 import { exportStudentBank } from './student-bank-export'
+import { exportHomeworkPack } from '../practice/homework-io'
 import type { ExamWorkspaceService, QuestionUsage } from '../exam/exam-workspaces'
 import { type QuestionBankResource, type QuestionBankSummary, type QuestionBankTabsWorkspace, type BankWorkspaceContext, closeBankTab, openBankTab, type QuestionBankWorkspaceService } from './question-bank-workspaces'
 import { AppShell } from '../app-shell'
@@ -24,6 +25,7 @@ import { countOf, t, useT } from '../i18n/index'
 import { nameMatches } from './picker-search'
 import { QUESTION_TYPE_ICONS } from '../editor/question-type-icons'
 import { QuestionDialog } from '../editor/question-editor'
+import { QuestionBankDiagnosticsDialog } from './question-diagnostics-dialog'
 import { QuestionDeletionConfirmation } from '../confirmations'
 
 /** How many names a picker holds before it offers a search box: up to this, the
@@ -760,6 +762,15 @@ export function QuestionBankPage({
   })
   const [detailsBusy, setDetailsBusy] = useState(false)
   const [resolvingPictures, setResolvingPictures] = useState(false)
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  const [homeworkOpen, setHomeworkOpen] = useState(false)
+  const [homeworkTitle, setHomeworkTitle] = useState(initialBank.name)
+  const [homeworkDue, setHomeworkDue] = useState('')
+  const [homeworkFiltered, setHomeworkFiltered] = useState(false)
+  const [homeworkBusy, setHomeworkBusy] = useState(false)
+  const [homeworkError, setHomeworkError] = useState<string | null>(null)
+  const filteredQuestions = useMemo(() => browseQuestionBank(bank, filter), [bank, filter])
+  const hasFilter = isFilterActive(filter)
   const pendingPictures = useMemo(() => pendingImagesOfQuestions(bank.questions), [bank.questions])
   // A bank legutóbbi lépésének visszavonása (C6): a szolgáltatás a bankban
   // tárolt pillanatképből állítja vissza a kérdéseket és a nevet.
@@ -832,6 +843,20 @@ export function QuestionBankPage({
         >
           <Download aria-hidden="true" /> {t('bank.studentExport')}
         </button>
+        <button
+          type="button"
+          className="secondary-button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setHomeworkTitle(bank.name)
+            setHomeworkDue('')
+            setHomeworkFiltered(hasFilter)
+            setHomeworkError(null)
+            setHomeworkOpen(true)
+          }}
+        >
+          <ClipboardCheck aria-hidden="true" /> {t('hw.createButton')}
+        </button>
         <span className="bank-save-status">{t('bank.savesImmediately')}</span>
       </span>
     }
@@ -891,6 +916,10 @@ export function QuestionBankPage({
             <PictureInPicture2 aria-hidden="true" />
             {t('bank.popOver')}
           </button>}
+          <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => setDiagnosticsOpen(true)}>
+            <BarChart3 aria-hidden="true" />
+            {t('diag.button')}
+          </button>
           <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => onImportInto(bank.id)}>
             <Import aria-hidden="true" />
             {t('bank.import')}
@@ -909,6 +938,81 @@ export function QuestionBankPage({
       onClose={() => setResolvingPictures(false)}
       onResolve={resolvePictures}
     />}
+    {diagnosticsOpen && <QuestionBankDiagnosticsDialog
+      bankId={bank.id}
+      bankName={bank.name}
+      questions={bank.questions}
+      onPracticeWeak={() => {
+        setDiagnosticsOpen(false)
+        navigate(`/gyakorlas?bank=${encodeURIComponent(bank.id)}&gyenge=1`)
+      }}
+      onClose={() => setDiagnosticsOpen(false)}
+    />}
+    {homeworkOpen && <div className="dialog-backdrop" role="presentation" onPointerDown={(event) => {
+      if (event.target === event.currentTarget && !homeworkBusy) setHomeworkOpen(false)
+    }}>
+      <section className="question-bank-details-dialog" role="dialog" aria-modal="true" aria-labelledby="bank-hw-title">
+        <h2 id="bank-hw-title">{t('hw.createTitle')}</h2>
+        <p>{t('hw.createHint')}</p>
+        {homeworkError && <p className="home-error" role="alert">{homeworkError}</p>}
+        <label>
+          {t('hw.packTitle')}
+          <input
+            type="text"
+            value={homeworkTitle}
+            disabled={homeworkBusy}
+            onChange={(event) => setHomeworkTitle(event.target.value)}
+          />
+        </label>
+        <label>
+          {t('hw.dueDate')}
+          <input
+            type="date"
+            value={homeworkDue}
+            disabled={homeworkBusy}
+            onChange={(event) => setHomeworkDue(event.target.value)}
+          />
+        </label>
+        {hasFilter && (
+          <label className="bank-hw-check">
+            <input
+              type="checkbox"
+              checked={homeworkFiltered}
+              disabled={homeworkBusy}
+              onChange={(event) => setHomeworkFiltered(event.target.checked)}
+            />
+            <span>{t('hw.onlyFiltered', { count: filteredQuestions.length })}</span>
+          </label>
+        )}
+        <div className="dialog-actions">
+          <button type="button" className="secondary-button" disabled={homeworkBusy} onClick={() => setHomeworkOpen(false)}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={homeworkBusy || !homeworkTitle.trim() || (homeworkFiltered && filteredQuestions.length === 0)}
+            onClick={() => {
+              setHomeworkBusy(true)
+              setHomeworkError(null)
+              void exportHomeworkPack({
+                bank,
+                questions: homeworkFiltered ? filteredQuestions : bank.questions,
+                title: homeworkTitle,
+                ...(homeworkDue ? { dueAt: homeworkDue } : {}),
+              })
+                .then(() => setHomeworkOpen(false))
+                .catch((error: unknown) => {
+                  setHomeworkError(error instanceof Error ? error.message : t('hw.openFailed'))
+                })
+                .finally(() => setHomeworkBusy(false))
+            }}
+          >
+            {homeworkBusy ? t('common.preparing') : t('hw.createSubmit')}
+          </button>
+        </div>
+      </section>
+    </div>}
     {editingDetails && <div className="dialog-backdrop" role="presentation">
       <section className="question-bank-details-dialog" role="dialog" aria-modal="true" aria-labelledby="bank-details-title">
         <h2 id="bank-details-title">{t('bank.detailsTitle')}</h2>

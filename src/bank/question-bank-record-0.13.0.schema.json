@@ -326,6 +326,22 @@
         "crop": {
           "$ref": "#/$defs/crop"
         },
+        "occlusions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "left", "top", "right", "bottom", "label"],
+            "properties": {
+              "id": { "type": "string" },
+              "left": { "type": "number", "minimum": 0, "maximum": 1 },
+              "top": { "type": "number", "minimum": 0, "maximum": 1 },
+              "right": { "type": "number", "minimum": 0, "maximum": 1 },
+              "bottom": { "type": "number", "minimum": 0, "maximum": 1 },
+              "label": { "type": "string" },
+              "answer": { "type": "string" }
+            }
+          }
+        },
         "pending": {
           "$ref": "#/$defs/pending"
         },

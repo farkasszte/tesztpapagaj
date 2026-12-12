@@ -31,9 +31,22 @@ export type CropBox = Pick<PictureCrop, 'left' | 'top' | 'right' | 'bottom'>
 
 export type PixelRect = { x: number; y: number; width: number; height: number }
 
+export type ImageOcclusion = {
+  id: string
+  left: number
+  top: number
+  right: number
+  bottom: number
+  label: string
+  answer?: string
+}
+
 export const MIN_SIZE = 0.05
 /** The smallest share of a picture's width or height a crop keeps. */
 export const MIN_CROP = 0.02
+/** Minimum normalized width/height of an image occlusion box. */
+export const MIN_OCCLUSION = 0.03
+export const MAX_OCCLUSIONS = 16
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
 const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places
@@ -96,11 +109,72 @@ export function keptAspect(crop: PictureCrop): number {
   return ((crop.right - crop.left) * crop.width) / ((crop.bottom - crop.top) * crop.height)
 }
 
-/** The key a picture's pixels are loaded under: its source, and what it keeps. */
+/** Normalizes and validates image occlusion boxes stored on a block image. */
+export function pictureOcclusionsOf(attrs: Attrs): ImageOcclusion[] {
+  const raw = attrs.occlusions
+  if (!Array.isArray(raw)) return []
+  const result: ImageOcclusion[] = []
+  for (let index = 0; index < raw.length && result.length < MAX_OCCLUSIONS; index += 1) {
+    const entry = raw[index]
+    if (!entry || typeof entry !== 'object') continue
+    const item = entry as Partial<ImageOcclusion>
+    const numbers = [item.left, item.top, item.right, item.bottom].map(Number)
+    if (numbers.some((value) => !Number.isFinite(value))) continue
+    const [l, t, r, b] = numbers as [number, number, number, number]
+    const left = clamp(Math.min(l, r), 0, 1 - MIN_OCCLUSION)
+    const top = clamp(Math.min(t, b), 0, 1 - MIN_OCCLUSION)
+    const right = clamp(Math.max(l, r), left + MIN_OCCLUSION, 1)
+    const bottom = clamp(Math.max(t, b), top + MIN_OCCLUSION, 1)
+    const label = typeof item.label === 'string' && item.label.trim()
+      ? item.label.trim().slice(0, 12)
+      : String(result.length + 1)
+    const id = typeof item.id === 'string' && item.id.trim()
+      ? item.id.trim().slice(0, 32)
+      : `occ-${result.length + 1}`
+    const answer = typeof item.answer === 'string' && item.answer.trim()
+      ? item.answer.trim().slice(0, 120)
+      : undefined
+    result.push({
+      id,
+      left: round(left, 4),
+      top: round(top, 4),
+      right: round(right, 4),
+      bottom: round(bottom, 4),
+      label,
+      ...(answer ? { answer } : {}),
+    })
+  }
+  return result
+}
+
+export function imageOcclusionAnswersInNode(node: { type?: unknown; attrs?: unknown; content?: unknown }): { label: string; answer: string }[] {
+  const found: { label: string; answer: string }[] = []
+  const visit = (current: { type?: unknown; attrs?: unknown; content?: unknown }) => {
+    if (current.type === 'image-block' && current.attrs && typeof current.attrs === 'object') {
+      for (const occ of pictureOcclusionsOf(current.attrs as Attrs)) {
+        if (occ.answer) found.push({ label: occ.label, answer: occ.answer })
+      }
+    }
+    if (Array.isArray(current.content)) {
+      for (const child of current.content as { type?: unknown; attrs?: unknown; content?: unknown }[]) {
+        visit(child)
+      }
+    }
+  }
+  visit(node)
+  return found
+}
+
+/** The key a picture's pixels are loaded under: its source, what it keeps, and any occlusions. */
 export function pictureKey(attrs: Attrs): string {
   const src = String(attrs.src ?? '')
   const crop = pictureCropOf(attrs)
-  return crop ? `${src}#crop=${crop.left},${crop.top},${crop.right},${crop.bottom}` : src
+  const occlusions = pictureOcclusionsOf(attrs)
+  const cropPart = crop ? `#crop=${crop.left},${crop.top},${crop.right},${crop.bottom}` : ''
+  const occPart = occlusions.length > 0
+    ? `#occ=${occlusions.map((o) => `${o.left},${o.top},${o.right},${o.bottom}:${encodeURIComponent(o.label)}`).join(';')}`
+    : ''
+  return `${src}${cropPart}${occPart}`
 }
 
 /**

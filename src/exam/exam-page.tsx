@@ -20,6 +20,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import {
   AnswerKeyEntry,
   AnswerKeyHeading,
+  AnswerKeyScale,
   AnswerKeySection,
   PaperTotalContent,
   PageFooterContent,
@@ -1578,6 +1579,8 @@ function PageItemView({
       return <AnswerKeySection item={item} />
     case 'answer-key-entry':
       return <AnswerKeyEntry item={item} />
+    case 'answer-key-scale':
+      return <AnswerKeyScale item={item} />
     default: {
       const unreachable: never = item
       return unreachable
@@ -1601,6 +1604,8 @@ function keyOf(item: PageItem): string {
       return `answer-key-section-${item.sectionId}`
     case 'answer-key-entry':
       return `answer-key-entry-${item.number}`
+    case 'answer-key-scale':
+      return 'answer-key-scale'
     default: {
       const unreachable: never = item
       return unreachable

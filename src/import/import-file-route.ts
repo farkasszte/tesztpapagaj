@@ -4,6 +4,7 @@ import { waitingImports, type WaitingImport } from './import-history'
 import { inspectQuestionFile, inspectUploadedFile } from './question-bank-upload'
 import { kindOfFile, startWaitingImport, unsupportedFileMessage } from './source-file'
 import { isStudentBankFile } from '../bank/student-bank'
+import { isHomeworkPackFile } from '../practice/homework'
 
 /**
  * Where a file dropped to start an import goes. There is one way in, whatever
@@ -29,6 +30,8 @@ export type ImportFileRoute =
   | { to: 'import' }
   /** Tanulói példány: nem a szerkesztőbe kerül, hanem a gyakorlóba. */
   | { to: 'student' }
+  /** Aszinkron házi feladat csomag: diák gyakorló házi módban. */
+  | { to: 'homework' }
   /** `aiMade` when the file is one an AI made and can make again. */
   | { to: 'error'; message: string; aiMade?: boolean }
 
@@ -77,9 +80,10 @@ export async function routeImportFile(file: File): Promise<ImportFileRoute> {
     }
   }
   if (kind === 'record') {
-    // Tanulói példány (base64, olvasható fejléccel): a saját útján megy.
+    // Tanulói példány / házi feladat (base64, olvasható fejléccel): a saját útján megy.
     try {
       const parsed: unknown = JSON.parse(await file.text())
+      if (isHomeworkPackFile(parsed)) return { to: 'homework' }
       if (isStudentBankFile(parsed)) return { to: 'student' }
     } catch {
       // Nem JSON: a szokásos utakon próbáljuk tovább.

@@ -25,6 +25,7 @@ import {
 } from './export-versions'
 import { pendingImageOf, type ProseMirrorJSON } from '../editor/question-doc'
 import { t } from '../i18n/index'
+import { normalizeGradeScale, type GradeScaleConfig } from './grade-scale'
 
 export type ExportFormat = 'pdf' | 'docx'
 
@@ -36,6 +37,8 @@ export type ExportConfiguration = {
   shuffle?: ShuffleOptions
   /** How many shuffled Versions to print; read only when shuffling. */
   versionCount?: number
+  /** Grade thresholds appended to the answer key when enabled. */
+  gradeScale?: GradeScaleConfig
 }
 
 export const DEFAULT_EXPORT_CONFIGURATION: ExportConfiguration = {
@@ -56,7 +59,11 @@ export function readExportPreferences(): ExportConfiguration {
       && typeof value.selection.answerKey === 'boolean'
       && (value.selection.test || value.selection.answerKey)
     ) {
-      return { format: value.format, selection: { ...value.selection } }
+      return {
+        format: value.format,
+        selection: { ...value.selection },
+        ...(value.gradeScale ? { gradeScale: normalizeGradeScale(value.gradeScale) } : {}),
+      }
     }
   } catch {
     // Missing or malformed preferences fall back to the product defaults.
@@ -66,7 +73,14 @@ export function readExportPreferences(): ExportConfiguration {
 
 export function writeExportPreferences(configuration: ExportConfiguration): void {
   if (typeof localStorage === 'undefined') return
-  localStorage.setItem(EXPORT_PREFERENCES_KEY, JSON.stringify(configuration))
+  localStorage.setItem(
+    EXPORT_PREFERENCES_KEY,
+    JSON.stringify({
+      format: configuration.format,
+      selection: configuration.selection,
+      ...(configuration.gradeScale ? { gradeScale: normalizeGradeScale(configuration.gradeScale) } : {}),
+    }),
+  )
 }
 
 export type ShufflePreferences = { shuffle: ShuffleOptions; versionCount: number }
@@ -134,6 +148,8 @@ export type ExportRecord = {
   /** What the export shuffled to make its Versions; present exactly when
    *  `versions` is. */
   shuffle?: ShuffleOptions
+  /** Grade scale included on the answer key, when enabled. */
+  gradeScale?: GradeScaleConfig
 }
 
 export type ExportHistory = { records: ExportRecord[] }
@@ -373,6 +389,9 @@ export function prepareExport({
         selection,
         measure,
         ...(name !== undefined ? { version: name } : {}),
+        ...(selection.answerKey && configuration.gradeScale?.enabled
+          ? { gradeScale: normalizeGradeScale(configuration.gradeScale) }
+          : {}),
       })
       onProgress?.({ stage: 'planning', completed: ++completed, total })
       return result
@@ -387,6 +406,9 @@ export function prepareExport({
   ]
   onProgress?.({ stage: 'resolving', completed: 1, total: 1 })
   const versions = papers.flatMap(({ name }) => (name !== undefined ? [name] : []))
+  const gradeScale = configuration.selection.answerKey && configuration.gradeScale?.enabled
+    ? normalizeGradeScale(configuration.gradeScale)
+    : undefined
 
   const record: ExportRecord = {
     id: createId(),
@@ -399,6 +421,7 @@ export function prepareExport({
     plans: structuredClone(documents),
     mediaHashes: mediaHashesOf(documents),
     ...(versions.length > 0 ? { versions, shuffle: { ...configuration.shuffle! } } : {}),
+    ...(gradeScale ? { gradeScale } : {}),
   }
   return {
     documents,

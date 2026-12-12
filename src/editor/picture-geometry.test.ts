@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  imageOcclusionAnswersInNode,
   keptAspect,
   keptPixels,
   normalizedCrop,
   pictureCropOf,
   pictureKey,
+  pictureOcclusionsOf,
   pictureSizeOf,
   printedPictureWidth,
   sizeAfterCrop,
@@ -76,5 +78,27 @@ describe('Picture Crop', () => {
     // Widening a crop back out grows it, until it meets the column.
     expect(sizeAfterCrop(201.6, 672, { left: 0, top: 0, right: 0.3, bottom: 1 }, { left: 0, top: 0, right: 0.6, bottom: 1 })).toBe(0.6)
     expect(sizeAfterCrop(672, 672, { left: 0.2, top: 0, right: 0.8, bottom: 1 }, { left: 0, top: 0, right: 1, bottom: 1 })).toBe(1)
+  })
+})
+
+describe('Image Occlusion', () => {
+  test('normalizes occlusion boxes, preserves labels and answers, and updates pictureKey', () => {
+    const occlusions = pictureOcclusionsOf({
+      occlusions: [
+        { id: 'o1', left: 0.7, top: 0.5, right: 0.2, bottom: 0.1, label: '  1 ', answer: ' Mitokondrium ' },
+        { id: 'o2', left: -0.1, top: 0.8, right: 0.01, bottom: 1.2, label: '', answer: '' },
+      ],
+    })
+    expect(occlusions).toEqual([
+      { id: 'o1', left: 0.2, top: 0.1, right: 0.7, bottom: 0.5, label: '1', answer: 'Mitokondrium' },
+      { id: 'o2', left: 0, top: 0.8, right: 0.03, bottom: 1, label: '2' },
+    ])
+    expect(pictureKey({ src, occlusions })).not.toBe(pictureKey({ src }))
+    expect(
+      imageOcclusionAnswersInNode({
+        type: 'doc',
+        content: [{ type: 'image-block', attrs: { src, occlusions } }],
+      }),
+    ).toEqual([{ label: '1', answer: 'Mitokondrium' }])
   })
 })

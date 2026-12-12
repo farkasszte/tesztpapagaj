@@ -1,5 +1,12 @@
 import type { LayoutPlan } from './export-plan'
-import { keptPixels, pictureCropOf, pictureKey, type CropBox } from '../editor/picture-geometry'
+import {
+  keptPixels,
+  pictureCropOf,
+  pictureKey,
+  pictureOcclusionsOf,
+  type CropBox,
+  type ImageOcclusion,
+} from '../editor/picture-geometry'
 import type { ProseMirrorJSON } from '../editor/question-doc'
 import { t } from '../i18n/index'
 
@@ -14,8 +21,12 @@ export type ExportImage = {
 }
 
 /** Resolves a Media Asset reference into printable image bytes: the part of
- *  it a Picture Crop keeps, when there is one, and nothing else of it. */
-export type MediaLoader = (src: string, crop?: CropBox) => Promise<ExportImage | null>
+ *  it a Picture Crop keeps, when there is one, with any occlusion boxes drawn on top. */
+export type MediaLoader = (
+  src: string,
+  crop?: CropBox,
+  occlusions?: readonly ImageOcclusion[],
+) => Promise<ExportImage | null>
 
 export class RequiredMediaError extends Error {
   constructor(questionNumber: number | null) {
@@ -36,16 +47,39 @@ const IMAGE_TYPES: Record<string, ExportImage['type']> = {
   'image/jpg': 'jpg',
 }
 
-/** A bitmap's pixels — or the part of them `kept` names — as a file. */
+/** A bitmap's pixels — or the part of them `kept` names — as a file, with optional occlusion boxes. */
 export async function encoded(
   bitmap: ImageBitmap,
   mime: 'image/png' | 'image/jpeg',
   kept = { x: 0, y: 0, width: bitmap.width, height: bitmap.height },
+  occlusions?: readonly ImageOcclusion[],
 ): Promise<Uint8Array | null> {
   const canvas = document.createElement('canvas')
   canvas.width = kept.width
   canvas.height = kept.height
-  canvas.getContext('2d')?.drawImage(bitmap, kept.x, kept.y, kept.width, kept.height, 0, 0, kept.width, kept.height)
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  context.drawImage(bitmap, kept.x, kept.y, kept.width, kept.height, 0, 0, kept.width, kept.height)
+  if (occlusions && occlusions.length > 0) {
+    const stroke = Math.max(2, Math.round(Math.min(kept.width, kept.height) * 0.005))
+    for (const occ of occlusions) {
+      const x = Math.round(occ.left * kept.width)
+      const y = Math.round(occ.top * kept.height)
+      const w = Math.max(4, Math.round((occ.right - occ.left) * kept.width))
+      const h = Math.max(4, Math.round((occ.bottom - occ.top) * kept.height))
+      context.fillStyle = '#ffffff'
+      context.fillRect(x, y, w, h)
+      context.strokeStyle = '#241c17'
+      context.lineWidth = stroke
+      context.strokeRect(x + stroke / 2, y + stroke / 2, Math.max(1, w - stroke), Math.max(1, h - stroke))
+      const fontSize = Math.max(12, Math.min(28, Math.round(Math.min(w, h) * 0.55)))
+      context.fillStyle = '#241c17'
+      context.font = `700 ${fontSize}px sans-serif`
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.fillText(occ.label, x + w / 2, y + h / 2)
+    }
+  }
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, mime, 0.92),
   )
@@ -92,7 +126,7 @@ function tiffOrientation(tiff: Uint8Array): number {
   return 1
 }
 
-export const browserMedia: MediaLoader = async (src, crop) => {
+export const browserMedia: MediaLoader = async (src, crop, occlusions) => {
   try {
     const response = await fetch(src)
     if (!response.ok) return null
@@ -105,18 +139,23 @@ export const browserMedia: MediaLoader = async (src, crop) => {
     // are the ones these dimensions describe. A crop is cut from it too: what
     // a crop hides never reaches the student's copy.
     const kept = crop ? keptPixels(crop, bitmap.width, bitmap.height) : null
+    const hasOcclusions = Boolean(occlusions && occlusions.length > 0)
     const turned = type === 'jpg' && jpegOrientation(bytes) !== 1
-    const data = kept
-      ? await encoded(bitmap, type === 'jpg' ? 'image/jpeg' : 'image/png', kept)
-      : !type
-        ? await encoded(bitmap, 'image/png')
-        : turned
-          ? await encoded(bitmap, 'image/jpeg')
-          : bytes
+    const outputType: ExportImage['type'] = hasOcclusions ? 'png' : (type ?? 'png')
+    const mime = outputType === 'jpg' ? 'image/jpeg' : 'image/png'
+    const data = hasOcclusions
+      ? await encoded(bitmap, 'image/png', kept ?? undefined, occlusions)
+      : kept
+        ? await encoded(bitmap, mime, kept)
+        : !type
+          ? await encoded(bitmap, 'image/png')
+          : turned
+            ? await encoded(bitmap, 'image/jpeg')
+            : bytes
     const image = data
       ? {
           data,
-          type: type ?? ('png' as const),
+          type: outputType,
           width: kept?.width ?? bitmap.width,
           height: kept?.height ?? bitmap.height,
         }
@@ -139,9 +178,9 @@ function childrenOf(node: ProseMirrorJSON): ProseMirrorJSON[] {
 }
 
 /** A picture the plans draw: the pixels an adapter looks up by `key`. */
-export type ExportPicture = { key: string; src: string; crop?: CropBox }
+export type ExportPicture = { key: string; src: string; crop?: CropBox; occlusions?: ImageOcclusion[] }
 
-/** Every picture the plans draw — each crop of a Media Asset its own — in
+/** Every picture the plans draw — each crop or occlusion of a Media Asset its own — in
  *  first-appearance order. */
 export function picturesOf(plans: readonly LayoutPlan[]): ExportPicture[] {
   const pictures = new Map<string, ExportPicture>()
@@ -151,7 +190,15 @@ export function picturesOf(plans: readonly LayoutPlan[]): ExportPicture[] {
       const src = String(attrs.src ?? '')
       const key = pictureKey(attrs)
       const crop = node.type === 'image-block' ? pictureCropOf(attrs) : null
-      if (src && !pictures.has(key)) pictures.set(key, { key, src, ...(crop ? { crop } : {}) })
+      const occlusions = node.type === 'image-block' ? pictureOcclusionsOf(attrs) : []
+      if (src && !pictures.has(key)) {
+        pictures.set(key, {
+          key,
+          src,
+          ...(crop ? { crop } : {}),
+          ...(occlusions.length > 0 ? { occlusions } : {}),
+        })
+      }
     }
     for (const child of childrenOf(node)) visit(child)
   }
@@ -190,7 +237,7 @@ export async function loadExportImages(
   media: MediaLoader,
 ): Promise<Map<string, ExportImage>> {
   const pictures = picturesOf(plans)
-  const loaded = await Promise.all(pictures.map(({ src, crop }) => media(src, crop)))
+  const loaded = await Promise.all(pictures.map(({ src, crop, occlusions }) => media(src, crop, occlusions)))
   return new Map(
     pictures.flatMap(({ key }, index) => {
       const image = loaded[index]

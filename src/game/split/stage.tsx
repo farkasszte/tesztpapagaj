@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState, type CSSProperties } from 'react'
+import { useEffect, useReducer, useRef, useState, type CSSProperties } from 'react'
 import { useT } from '../../i18n'
 import type { ClassicEngine } from '../classic/engine'
 import { buildClassicView } from '../classic/views'
@@ -8,6 +8,9 @@ import { TINCTURES, useStageFocusTrap } from '../parts'
 import { PlayerAvatar } from '../avatar-view'
 import { DocView } from '../../editor/doc-view'
 import type { PlayableWords } from '../projection'
+import { recordClassicRound } from '../question-stats'
+import { buildGameResult } from '../results'
+import { saveResult } from '../results-store'
 
 /**
  * A differenciált kvíz színpada (tp#45): a két bank kérdése egyszerre, bal és
@@ -17,11 +20,13 @@ import type { PlayableWords } from '../projection'
 export function SplitStage({
   engines,
   names,
+  bankIds,
   words,
   onExit,
 }: {
   engines: { a: ClassicEngine; b: ClassicEngine }
   names: { a: string; b: string }
+  bankIds?: { a?: string; b?: string }
   /** A kérdések szavai (formázás, kép, matek) oldalanként, ahogy a bank írta. */
   words?: { a: Map<string, PlayableWords>; b: Map<string, PlayableWords> }
   onExit: () => void
@@ -31,6 +36,8 @@ export function SplitStage({
   const [, bump] = useReducer((count: number) => count + 1, 0)
   // A lobbi indítja a két motort, ezért a színpad már futva nyílik meg.
   const [started, setStarted] = useState(() => engines.a.session.phase !== 'LOBBY')
+  const recordedRound = useRef<{ a: number; b: number }>({ a: -1, b: -1 })
+  const savedEnd = useRef(false)
 
   // A közös idő: mindkét oldal óráját ugyanebben az ütemben léptetjük, tehát
   // a két oldal sosem csúszik el egymástól.
@@ -59,6 +66,33 @@ export function SplitStage({
     ...right.players.map((player) => ({ ...player, side: 'b' as Side })),
   ])
   const phase = left.phase
+
+  useEffect(() => {
+    if (phase !== 'REVEAL') return
+    for (const side of ['a', 'b'] as const) {
+      const session = engines[side].session
+      if (recordedRound.current[side] === session.index) continue
+      const current = session.questions[session.index]
+      const answers = session.answers[session.index] ?? []
+      if (!current || answers.length === 0) continue
+      recordedRound.current[side] = session.index
+      recordClassicRound(current, answers, words?.[side].get(current.id)?.authoredOrder)
+    }
+  }, [phase, engines, words, left.index, right.index])
+
+  useEffect(() => {
+    if ((phase !== 'REPORT' && phase !== 'ENDED') || savedEnd.current) return
+    savedEnd.current = true
+    for (const side of ['a', 'b'] as const) {
+      const result = buildGameResult(engines[side].session, {
+        mode: `split-${side}`,
+        title: `${left.title} — ${names[side]}`,
+        bankId: bankIds?.[side],
+        words: words?.[side],
+      })
+      if (result) void saveResult(result)
+    }
+  }, [phase, engines, left.title, names, bankIds, words])
 
   const step = (run: () => void) => {
     run()

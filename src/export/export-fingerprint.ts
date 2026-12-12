@@ -38,6 +38,7 @@ import {
 } from './export-plan'
 import { centredKind } from '../editor/centring'
 import { DIFFICULTY_LABELS } from '../exam/exam'
+import { formatPercentRange, formatPointsRange } from './grade-scale'
 import { arrangementRange } from './export-preparation'
 import type { ProseMirrorJSON } from '../editor/question-doc'
 import { BLANK_LINE } from '../editor/blank'
@@ -713,6 +714,25 @@ export function planItemLines(
           ...(part.suggestedAnswer ? planBlocks(part.suggestedAnswer, {}, images) : []),
         ]),
       ]
+    }
+    case 'answer-key-scale': {
+      const headers = [t('export.gradeColGrade'), t('export.gradeColPercent'), t('export.gradeColPoints')]
+      const lines: ContentLine[] = [
+        `heading:3 ${t('export.gradeScaleHeading')}`,
+        `table:${item.rows.length + 1}x3`,
+      ]
+      headers.forEach((header, column) => {
+        lines.push(`cell:0,${column}`, `para «strong»${header}«/»`)
+      })
+      item.rows.forEach((row, index) => {
+        const rowIndex = index + 1
+        const cells = [row.label, formatPercentRange(row), formatPointsRange(row)]
+        cells.forEach((text, column) => {
+          lines.push(`cell:${rowIndex},${column}`, `para ${text}`)
+        })
+      })
+      lines.push('/table')
+      return lines
     }
     default: {
       const unreachable: never = item

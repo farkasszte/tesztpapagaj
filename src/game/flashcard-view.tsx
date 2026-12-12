@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DocView } from '../editor/doc-view'
+import { DocView, OcclusionRevealProvider } from '../editor/doc-view'
+import { imageOcclusionAnswersInNode } from '../editor/picture-geometry'
 import type { Flashcard } from './flashcard'
 import type { PlayableWords } from './projection'
 import { useExitOnEscape, useStageFocusTrap } from './parts'
@@ -333,22 +334,29 @@ export function FlashcardDeck({
               )}
             </div>
             {flipped ? (
-              <span className="gq-card-body">
-                <span className="gq-card-answer">
-                  {card.answers.map((answer) => (
-                    <span key={answer} className="gq-card-answer-line">
-                      {answer}
+              <OcclusionRevealProvider revealed>
+                <span className="gq-card-body">
+                  {rich?.stem && imageOcclusionAnswersInNode({ type: 'doc', content: rich.stem }).length > 0 ? (
+                    <span className="gq-card-stem gq-card-stem--revealed">
+                      <DocView content={rich.stem} />
                     </span>
-                  ))}
-                </span>
-                {rich?.explanation ? (
-                  <span className="gq-card-why">
-                    <DocView content={rich.explanation} />
+                  ) : null}
+                  <span className="gq-card-answer">
+                    {card.answers.map((answer) => (
+                      <span key={answer} className="gq-card-answer-line">
+                        {answer}
+                      </span>
+                    ))}
                   </span>
-                ) : card.explanation ? (
-                  <span className="gq-card-why">{card.explanation}</span>
-                ) : null}
-              </span>
+                  {rich?.explanation ? (
+                    <span className="gq-card-why">
+                      <DocView content={rich.explanation} />
+                    </span>
+                  ) : card.explanation ? (
+                    <span className="gq-card-why">{card.explanation}</span>
+                  ) : null}
+                </span>
+              </OcclusionRevealProvider>
             ) : (
               <span className="gq-card-body">
                 {rich ? (

@@ -2,6 +2,7 @@ import type { Question as BankQuestion } from '../exam/exam'
 import { t } from '../i18n/index'
 import { choiceIsCorrect, choiceNodesOf, stemNodesOf, type ProseMirrorJSON } from '../editor/question-doc'
 import { BLANK_LINE, blankAnswerText, blankAnswersOf } from '../editor/blank'
+import { imageOcclusionAnswersInNode, pictureOcclusionsOf } from '../editor/picture-geometry'
 import { acceptedAnswersOf } from './text-match'
 import { SECTION_LABELS } from '../exam/exam'
 import { isPlain, plainOf, type RichNode, type RichText } from './rich-text'
@@ -30,6 +31,8 @@ export type PlayableWords = {
   prompts?: ProseMirrorJSON[][]
   /** Why the right answer is right, when the question carries one. */
   explanation?: ProseMirrorJSON[]
+  /** Megjelenített válaszindex -> eredeti (bankbeli) válaszindex, ha kevert. */
+  authoredOrder?: number[]
 }
 export type PlayableQuestions = {
   questions: Question[]
@@ -126,12 +129,23 @@ function gameNode(node: ProseMirrorJSON): RichNode | null {
       const alt = textValue(attrs.alt)
       const caption = textValue(attrs.caption)
       const block = node.type === 'image-block'
+      const occlusions = block
+        ? pictureOcclusionsOf(attrs).map(({ id, left, top, right, bottom, label }) => ({
+            id,
+            left,
+            top,
+            right,
+            bottom,
+            label,
+          }))
+        : []
       return {
         type: block ? 'block-image' : 'inline-image',
         asset: ASSET_PREFIX + source[1],
         ...(alt ? { alt } : {}),
         ...(caption ? { caption } : {}),
         ...(block && attrs.align === 'center' ? { align: 'center' } : {}),
+        ...(occlusions.length > 0 ? { occlusions } : {}),
       }
     }
     // Side-by-Sides and Blank answers are lettered layouts the stage has no room for.
@@ -294,10 +308,15 @@ function problemOf(
   }
   if (question.type === 'open') {
     const suggested = question.suggestedAnswer
-    if (!suggested) return t('game.skip.noAnswer')
-    if (acceptedAnswersOf(plainOf(gameNodes(childrenOf(suggested)))).length === 0)
+    const occAnswers = imageOcclusionAnswersInNode(question.doc)
+    if (!suggested) {
+      if (occAnswers.length === 0) return t('game.skip.noAnswer')
+      if (occAnswers.length > MAX_BLANKS) return t('game.skip.choiceCount', { count: occAnswers.length })
+    } else if (acceptedAnswersOf(plainOf(gameNodes(childrenOf(suggested)))).length === 0) {
       return t('game.skip.noAnswer')
+    }
     if (hasUnshowable(stemNodesOf(question.doc))) return t('game.skip.layout')
+    if (!suggested && occAnswers.length > 0) return null
     if (!plainOf(gameNodes(stemNodesOf(question.doc))).trim()) return t('game.skip.emptyStem')
     return null
   }
@@ -380,10 +399,15 @@ export function playableQuestions(
     const stemNodes = stemNodesOf(question.doc)
     const explanationNodes = question.explanation ? childrenOf(question.explanation) : []
     if (question.type === 'fill-in-the-blank' || question.type === 'open') {
+      const occAnswers = question.type === 'open' && !question.suggestedAnswer
+        ? imageOcclusionAnswersInNode(question.doc)
+        : []
       const blanks =
         question.type === 'fill-in-the-blank'
           ? blankAnswersOf(question.doc).map((answer) => blankAnswerText(answer).trim())
-          : null
+          : occAnswers.length > 0
+            ? occAnswers.map((occ) => occ.answer)
+            : null
       const accepted =
         question.type === 'open' && question.suggestedAnswer
           ? acceptedAnswersOf(plainOf(gameNodes(childrenOf(question.suggestedAnswer))))
@@ -482,11 +506,13 @@ export function playableQuestions(
     // bolygatjuk. A kártyás kérdéseket a beállítás keveri.
     const cardShuffled =
       shuffleAnswers && (question.type === 'multiple-choice' || question.type === 'multiple-answer')
-    const choiceNodes =
+    const order =
       question.type === 'ordering' || cardShuffled
         ? scrambledIndices(labelled.length, question.type === 'ordering' ? question.id : `${question.id}:answers`)
-          .map((index) => labelled[index]!)
-        : labelled
+        : null
+    const choiceNodes = order
+      ? order.map((index) => labelled[index]!)
+      : labelled
     const choices = choiceNodes.map((node) => gameNodes(childrenOf(node)))
     // A helyes sorrend a felkínált elemek indexeivel: az első szerzői elem
     // hányadikként áll a felkínált sorban, és így tovább.
@@ -503,6 +529,7 @@ export function playableQuestions(
       stem: stemNodes,
       choices: choiceNodes.map(childrenOf),
       ...(explanationNodes.length ? { explanation: explanationNodes } : {}),
+      ...(order ? { authoredOrder: order } : {}),
     })
     const explanationRich = explanationNodes.length ? gameNodes(explanationNodes) : []
     playable.push({

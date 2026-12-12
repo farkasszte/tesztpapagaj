@@ -36,6 +36,7 @@ import {
   plansOf,
   prepareExport,
 } from './export-preparation'
+import { defaultGradeScale } from './grade-scale'
 import { printFingerprint } from './print-fingerprint'
 import { PAPER_STYLES } from './paper-style'
 import {
@@ -711,5 +712,34 @@ describe('the comparison detects the discrepancies it exists for', () => {
     }
     const [difference] = compareFingerprints(expected, short)
     expect(difference?.what).toBe('page-count')
+  })
+
+  test('answer key grade scale matches across plan, print and docx', async () => {
+    const fixture = FIXTURES.find((item) => item.exam.questions.some((q) => q.points !== undefined)) ?? FIXTURES[0]!
+    const pointedExam = {
+      ...fixture.exam,
+      questions: fixture.exam.questions.map((q, index) => (index === 0 ? { ...q, points: 25 } : q)),
+    }
+    const prepared = prepareExport({
+      examId: 'grade-scale-fixture',
+      exam: pointedExam,
+      arrangement: fixture.arrangement,
+      configuration: {
+        format: 'docx',
+        selection: { test: true, answerKey: true },
+        gradeScale: defaultGradeScale(true),
+      },
+      history: EMPTY_EXPORT_HISTORY,
+      measure: fixture.measure,
+      createdAt: '2026-09-04T12:00:00.000Z',
+    })
+    const plans = plansOf(prepared)
+    expect(plans.some((plan) => plan.pages.some((page) => page.items.some((item) => item.kind === 'answer-key-scale')))).toBe(true)
+    const planFp = layoutFingerprint(plans)
+    const docxBlob = await createExamDocx(plans, fixture.images ? pixel : noImages)
+    const docxFp = await docxFingerprint(await docxBlob.arrayBuffer())
+    expectSameDocument(planFp, docxFp)
+    const printFp = printFingerprint(plans)
+    expectSameDocument(planFp, printFp)
   })
 })

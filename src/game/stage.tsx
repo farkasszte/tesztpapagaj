@@ -8,7 +8,7 @@ import type { Question } from './types'
 import { resumedClassicSession } from './resume'
 import { LETTERS, TINCTURES, useExitOnEscape, useGamePersistence, useNow, useStageFocusTrap, useStageKeys } from './parts'
 import { buildCsv, csvFilename, downloadCsv } from './standings-csv'
-import { recordRevealCounts } from './question-stats'
+import { recordClassicRound } from './question-stats'
 import { buildGameResult } from './results'
 import { PlayerAvatar } from './avatar-view'
 import { saveResult } from './results-store'
@@ -96,12 +96,13 @@ export function ClassicStage({
   // válasz, tehát ott nem keletkezik adat.
   useEffect(() => {
     if (view.phase !== 'REVEAL') return
-    if (!view.question?.counts) return
     if (recorded.current === session.index) return
-    recorded.current = session.index
     const current = session.questions[session.index]
-    if (current) recordRevealCounts(current.id, view.question.counts, view.question.correct)
-  }, [view.phase, view.question?.counts, view.question?.correct, session.index, session.questions])
+    const answers = session.answers[session.index] ?? []
+    if (!current || answers.length === 0) return
+    recorded.current = session.index
+    recordClassicRound(current, answers, words.get(current.id)?.authoredOrder)
+  }, [view.phase, session.index, session.questions, session.answers, words])
   const asked = session.questions[session.index]
   const shown = asked ? words.get(asked.id) : undefined
   const question = view.question

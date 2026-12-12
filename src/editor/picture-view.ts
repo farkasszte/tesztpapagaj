@@ -13,12 +13,15 @@ import {
   isWholeCrop,
   keptAspect,
   legacyRatioOf,
+  MIN_OCCLUSION,
   normalizedCrop,
   pictureCropOf,
+  pictureOcclusionsOf,
   pictureSizeOf,
   sizeAfterCrop,
   WHOLE_CROP,
   type CropBox,
+  type ImageOcclusion,
   type PictureCrop,
 } from './picture-geometry'
 
@@ -44,11 +47,14 @@ export const PICTURE_MENU_EVENT = 'test-parrot:picture-menu'
 export type PictureMenuRequest = {
   point: { x: number; y: number }
   cropped: boolean
+  occluded: boolean
   captioned: boolean
   /** Whether the picture may be centred where it stands, and whether it is. */
   centrable: boolean
   centred: boolean
   resetCrop: () => void
+  editOcclusions: () => void
+  clearOcclusions: () => void
   toggleCaption: () => void
   toggleCentre: () => void
 }
@@ -66,26 +72,36 @@ function cropFromDom(dom: HTMLElement): PictureCrop | null {
   }
 }
 
-/** Gives Crepe's image block its `size` and `crop`, and keeps both when a
+function occlusionsFromDom(dom: HTMLElement): ImageOcclusion[] {
+  try {
+    return pictureOcclusionsOf({ occlusions: JSON.parse(dom.dataset.occlusions ?? 'null') })
+  } catch {
+    return []
+  }
+}
+
+/** Gives Crepe's image block its `size`, `crop` and `occlusions`, and keeps all when a
  *  picture is copied and pasted inside the editor. */
 export function configurePictures(ctx: Ctx) {
   ctx.update(imageBlockSchema.key, (prev) => (context) => {
     const spec = prev(context)
     return {
       ...spec,
-      attrs: { ...spec.attrs, size: { default: null }, crop: { default: null } },
+      attrs: { ...spec.attrs, size: { default: null }, crop: { default: null }, occlusions: { default: null } },
       parseDOM: [{
         tag: 'img[data-type="image-block"]',
         getAttrs: (dom) => {
           if (!(dom instanceof HTMLElement)) return false
           const size = Number(dom.dataset.size)
           const ratio = Number(dom.getAttribute('ratio') ?? 1)
+          const occlusions = occlusionsFromDom(dom)
           return {
             src: dom.getAttribute('src') || '',
             caption: dom.getAttribute('caption') || '',
             ratio: Number.isFinite(ratio) && ratio > 0 ? ratio : 1,
             size: Number.isFinite(size) && size > 0 ? clampSize(size) : null,
             crop: cropFromDom(dom),
+            occlusions: occlusions.length > 0 ? occlusions : null,
           }
         },
       }],
@@ -96,6 +112,9 @@ export function configurePictures(ctx: Ctx) {
         ratio: String(node.attrs.ratio ?? 1),
         ...(node.attrs.size !== null ? { 'data-size': String(node.attrs.size) } : {}),
         ...(node.attrs.crop ? { 'data-crop': JSON.stringify(node.attrs.crop) } : {}),
+        ...(Array.isArray(node.attrs.occlusions) && node.attrs.occlusions.length > 0
+          ? { 'data-occlusions': JSON.stringify(node.attrs.occlusions) }
+          : {}),
       }],
     }
   })
@@ -161,6 +180,13 @@ type Cropping = {
 export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: () => number | undefined): NodeView {
   let node = initial
   let cropping: Cropping | null = null
+  let occluding: {
+    boxes: ImageOcclusion[]
+    selectedId: string | null
+    overlay: HTMLElement
+    bar: HTMLElement
+    cleanup: () => void
+  } | null = null
   let captionShown = Boolean(node.attrs.caption)
   let captionTimer = 0
 
@@ -170,6 +196,7 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
   const window_ = element('div', 'picture-window', frame)
   const image = element('img', 'picture-image', window_)
   image.draggable = false
+  const occlusionsLayer = element('div', 'picture-occlusions', window_)
   const caption = element('input', 'picture-caption', dom)
   caption.placeholder = t('picture.caption')
   caption.setAttribute('aria-label', t('picture.captionLabel'))
@@ -217,6 +244,19 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
     const text = String(node.attrs.caption ?? '')
     if (document.activeElement !== caption) caption.value = text
     caption.hidden = !captionShown && !text
+
+    occlusionsLayer.replaceChildren()
+    if (!occluding) {
+      for (const occ of pictureOcclusionsOf(node.attrs)) {
+        const box = element('span', 'picture-occlusion-box', occlusionsLayer)
+        box.style.left = percent(occ.left)
+        box.style.top = percent(occ.top)
+        box.style.width = percent(occ.right - occ.left)
+        box.style.height = percent(occ.bottom - occ.top)
+        const label = element('span', 'picture-occlusion-label', box)
+        label.textContent = occ.label
+      }
+    }
   }
   image.addEventListener('load', () => draw())
 
@@ -352,8 +392,206 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
     layoutCrop(state)
   }
 
+  const finishOcclusions = (keep: boolean) => {
+    const state = occluding
+    if (!state) return
+    occluding = null
+    state.cleanup()
+    state.overlay.remove()
+    state.bar.remove()
+    dom.classList.remove('is-occluding')
+    if (keep) {
+      const cleaned = pictureOcclusionsOf({ occlusions: state.boxes })
+      setAttrs({ occlusions: cleaned.length > 0 ? cleaned : null })
+    }
+    draw()
+  }
+
+  const startOcclusions = () => {
+    if (cropping || occluding || !view.editable || !node.attrs.src) return
+    const boxes: ImageOcclusion[] = pictureOcclusionsOf(node.attrs).map((item) => ({ ...item }))
+    const overlay = element('div', 'picture-occlusion-editor', window_)
+    const bar = element('div', 'picture-occlusion-bar', dom)
+    const hint = element('span', 'picture-occlusion-hint', bar)
+    hint.textContent = t('picture.occHint')
+    const fields = element('div', 'picture-occlusion-fields', bar)
+    const labelInput = element('input', 'picture-occlusion-input', fields)
+    labelInput.placeholder = t('picture.occLabel')
+    labelInput.setAttribute('aria-label', t('picture.occLabel'))
+    const answerInput = element('input', 'picture-occlusion-answer', fields)
+    answerInput.placeholder = t('picture.occAnswer')
+    answerInput.setAttribute('aria-label', t('picture.occAnswer'))
+    const removeButton = element('button', 'secondary-button picture-occlusion-remove', fields)
+    removeButton.type = 'button'
+    removeButton.textContent = t('picture.occRemove')
+    const doneButton = element('button', 'primary-button picture-occlusion-done', fields)
+    doneButton.type = 'button'
+    doneButton.textContent = t('picture.occDone')
+
+    const state = {
+      boxes,
+      selectedId: boxes[0]?.id ?? null as string | null,
+      overlay,
+      bar,
+      cleanup: () => undefined,
+    }
+
+    const syncBar = () => {
+      const selected = state.boxes.find((box) => box.id === state.selectedId) ?? null
+      fields.dataset.hasSelection = selected ? 'yes' : 'no'
+      labelInput.disabled = !selected
+      answerInput.disabled = !selected
+      removeButton.disabled = !selected
+      labelInput.value = selected?.label ?? ''
+      answerInput.value = selected?.answer ?? ''
+    }
+
+    const renderOverlay = (draft?: { left: number; top: number; right: number; bottom: number }) => {
+      overlay.replaceChildren()
+      for (const box of state.boxes) {
+        const el = element('div', 'picture-occlusion-item', overlay)
+        el.dataset.selected = box.id === state.selectedId ? 'yes' : 'no'
+        el.style.left = percent(box.left)
+        el.style.top = percent(box.top)
+        el.style.width = percent(box.right - box.left)
+        el.style.height = percent(box.bottom - box.top)
+        const span = element('span', 'picture-occlusion-label', el)
+        span.textContent = box.label
+        el.addEventListener('pointerdown', (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          state.selectedId = box.id
+          syncBar()
+          renderOverlay()
+          const rect = overlay.getBoundingClientRect()
+          if (rect.width <= 0 || rect.height <= 0) return
+          const startX = event.clientX
+          const startY = event.clientY
+          const origin = { ...box }
+          const w = origin.right - origin.left
+          const h = origin.bottom - origin.top
+          const move = (moveEvent: PointerEvent) => {
+            const dx = (moveEvent.clientX - startX) / rect.width
+            const dy = (moveEvent.clientY - startY) / rect.height
+            box.left = Math.max(0, Math.min(1 - w, origin.left + dx))
+            box.top = Math.max(0, Math.min(1 - h, origin.top + dy))
+            box.right = box.left + w
+            box.bottom = box.top + h
+            el.style.left = percent(box.left)
+            el.style.top = percent(box.top)
+          }
+          const up = () => {
+            window.removeEventListener('pointermove', move)
+            window.removeEventListener('pointerup', up)
+          }
+          window.addEventListener('pointermove', move)
+          window.addEventListener('pointerup', up)
+        })
+      }
+      if (draft) {
+        const preview = element('div', 'picture-occlusion-draft', overlay)
+        preview.style.left = percent(draft.left)
+        preview.style.top = percent(draft.top)
+        preview.style.width = percent(draft.right - draft.left)
+        preview.style.height = percent(draft.bottom - draft.top)
+      }
+    }
+
+    overlay.addEventListener('pointerdown', (event) => {
+      if (event.target !== overlay) return
+      event.preventDefault()
+      event.stopPropagation()
+      const rect = overlay.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const startX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+      const startY = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+      let current = { left: startX, top: startY, right: startX, bottom: startY }
+      const move = (moveEvent: PointerEvent) => {
+        const x = Math.max(0, Math.min(1, (moveEvent.clientX - rect.left) / rect.width))
+        const y = Math.max(0, Math.min(1, (moveEvent.clientY - rect.top) / rect.height))
+        current = {
+          left: Math.min(startX, x),
+          top: Math.min(startY, y),
+          right: Math.max(startX, x),
+          bottom: Math.max(startY, y),
+        }
+        renderOverlay(current)
+      }
+      const up = () => {
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        if (current.right - current.left >= MIN_OCCLUSION && current.bottom - current.top >= MIN_OCCLUSION) {
+          const added: ImageOcclusion = {
+            id: `occ-${Date.now().toString(36)}-${state.boxes.length + 1}`,
+            ...current,
+            label: String(state.boxes.length + 1),
+          }
+          state.boxes.push(added)
+          state.selectedId = added.id
+          syncBar()
+          renderOverlay()
+          answerInput.focus()
+        } else {
+          renderOverlay()
+        }
+      }
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', up)
+    })
+
+    labelInput.addEventListener('input', () => {
+      const selected = state.boxes.find((box) => box.id === state.selectedId)
+      if (!selected) return
+      selected.label = labelInput.value
+      renderOverlay()
+    })
+    answerInput.addEventListener('input', () => {
+      const selected = state.boxes.find((box) => box.id === state.selectedId)
+      if (!selected) return
+      selected.answer = answerInput.value.trim() || undefined
+    })
+    removeButton.addEventListener('click', () => {
+      if (!state.selectedId) return
+      const index = state.boxes.findIndex((box) => box.id === state.selectedId)
+      if (index < 0) return
+      state.boxes.splice(index, 1)
+      state.selectedId = state.boxes[Math.max(0, index - 1)]?.id ?? null
+      syncBar()
+      renderOverlay()
+    })
+    doneButton.addEventListener('click', () => finishOcclusions(true))
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        finishOcclusions(false)
+        return
+      }
+      if (event.key === 'Enter' && document.activeElement !== answerInput && document.activeElement !== labelInput) {
+        event.preventDefault()
+        event.stopPropagation()
+        finishOcclusions(true)
+      }
+    }
+    const onOutside = (event: PointerEvent) => {
+      if (!dom.contains(event.target as Node)) finishOcclusions(true)
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('pointerdown', onOutside, true)
+    state.cleanup = () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('pointerdown', onOutside, true)
+    }
+    occluding = state
+    dom.classList.add('is-occluding')
+    draw()
+    syncBar()
+    renderOverlay()
+  }
+
   frame.addEventListener('dblclick', (event) => {
-    if (cropping) return
+    if (cropping || occluding) return
     event.preventDefault()
     startCrop()
   })
@@ -362,11 +600,12 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
   // ---- The menu, the caption and an empty picture ----
 
   frame.addEventListener('contextmenu', (event) => {
-    if (!view.editable || cropping) return
+    if (!view.editable || cropping || occluding) return
     event.preventDefault()
     const detail: PictureMenuRequest = {
       point: { x: event.clientX, y: event.clientY },
       cropped: pictureCropOf(node.attrs) !== null,
+      occluded: pictureOcclusionsOf(node.attrs).length > 0,
       captioned: captionShown || Boolean(node.attrs.caption),
       centrable: (() => {
         const pos = positionOf()
@@ -382,6 +621,13 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
         if (!crop) return
         setAttrs({ crop: null, size: sizeAfterCrop(frame.getBoundingClientRect().width, containerWidth(), crop, WHOLE_CROP) })
         // A right click never focused the editor; undo should reach it.
+        view.focus()
+      },
+      editOcclusions: () => {
+        startOcclusions()
+      },
+      clearOcclusions: () => {
+        setAttrs({ occlusions: null })
         view.focus()
       },
       toggleCaption: () => {
@@ -447,6 +693,7 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
     update: (next) => {
       if (next.type !== node.type || next.attrs.pending) return false
       if (cropping) finishCrop(false)
+      if (occluding) finishOcclusions(false)
       node = next
       draw()
       return true
@@ -456,11 +703,12 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
       dom.classList.remove('is-selected')
       // Selection moves during a view update: keep the crop after it.
       if (cropping) queueMicrotask(() => finishCrop(true))
+      if (occluding) queueMicrotask(() => finishOcclusions(true))
     },
     stopEvent: (event) => {
       const target = event.target as Node | null
       if (!target) return false
-      if (cropping) return true
+      if (cropping || occluding) return true
       if (caption.contains(target) || empty.contains(target)) return true
       return event.type === 'contextmenu' || event.type === 'dblclick'
     },
@@ -470,6 +718,10 @@ export function pictureView(initial: ProseMirrorNode, view: EditorView, getPos: 
       if (cropping) {
         cropping.cleanup()
         cropping = null
+      }
+      if (occluding) {
+        occluding.cleanup()
+        occluding = null
       }
     },
   }

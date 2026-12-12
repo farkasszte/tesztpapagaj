@@ -1,10 +1,13 @@
-import { useEffect, useReducer, useState, type ReactNode } from 'react'
+import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { DocView } from '../editor/doc-view'
 import type { ClassicEngine } from './classic/engine'
 import { buildClassicView, type ClassicView } from './classic/views'
 import type { PlayableWords } from './projection'
 import { bossNameKey, bossOf } from './boss'
 import { raceOf, trackPositions } from './race'
+import { recordClassicRound } from './question-stats'
+import { buildGameResult } from './results'
+import { saveResult } from './results-store'
 import { LETTERS, TINCTURES, useExitOnEscape, useNow, useStageFocusTrap, useStageKeys } from './parts'
 import { Letter } from './shapes'
 import { PlayerAvatar } from './avatar-view'
@@ -29,6 +32,7 @@ type StageProps = {
   words: Map<string, PlayableWords>
   status?: ReactNode
   hint?: string
+  bankId?: string
 }
 
 /** A kérdés és a válaszok — mindkét színpad ugyanezt rajzolja. */
@@ -122,7 +126,9 @@ function QuestionBoard({
 /** A két színpad közös váza: fejléc, saját tábla, kérdés, léptető gombok. */
 function ModeStage({
   nameKey,
+  mode,
   title,
+  bankId,
   engine,
   words,
   status,
@@ -133,7 +139,9 @@ function ModeStage({
   isResolved = false,
 }: {
   nameKey: string
+  mode: string
   title: string
+  bankId?: string
   engine: ClassicEngine
   words: Map<string, PlayableWords>
   status?: ReactNode
@@ -147,12 +155,32 @@ function ModeStage({
   const trapRef = useStageFocusTrap<HTMLDivElement>()
   const [, bump] = useReducer((count: number) => count + 1, 0)
   const [boardOf, setBoardOf] = useState<number | null>(null)
+  const recordedRound = useRef<number | null>(null)
+  const savedEnd = useRef(false)
   const now = useNow()
   useExitOnEscape(onExit)
 
   const session = engine.session
   const view = buildClassicView(session, { now })
   const roundBoard = boardOf === session.index ? view.roundTop : null
+
+  useEffect(() => {
+    if (view.phase !== 'REVEAL') return
+    if (recordedRound.current === session.index) return
+    const current = session.questions[session.index]
+    const answers = session.answers[session.index] ?? []
+    if (!current || answers.length === 0) return
+    recordedRound.current = session.index
+    recordClassicRound(current, answers, words.get(current.id)?.authoredOrder)
+  }, [view.phase, session.index, session.questions, session.answers, words])
+
+  const finished = view.phase === 'REPORT' || view.phase === 'ENDED'
+  useEffect(() => {
+    if (!finished || savedEnd.current) return
+    savedEnd.current = true
+    const result = buildGameResult(session, { mode, title, words, bankId })
+    if (result) void saveResult(result)
+  }, [finished, session, mode, title, words, bankId])
   const act = (run: () => unknown) => {
     run()
     bump()
@@ -178,7 +206,6 @@ function ModeStage({
 
   const remaining =
     session.deadline === null ? 0 : Math.max(0, session.deadline - now)
-  const finished = view.phase === 'REPORT' || view.phase === 'ENDED'
 
   return (
     <div
@@ -252,7 +279,7 @@ function ModeStage({
 }
 
 /** Grand Prix: a pont helyett megtett táv, a gyors válasz nitrót ad. */
-export function RaceStage({ title, onExit, engine, words, status, hint }: StageProps) {
+export function RaceStage({ title, bankId, onExit, engine, words, status, hint }: StageProps) {
   const t = useT()
   const session = engine.session
   const racers = raceOf(session)
@@ -261,7 +288,9 @@ export function RaceStage({ title, onExit, engine, words, status, hint }: StageP
   return (
     <ModeStage
       nameKey="game.mode.race.name"
+      mode="race"
       title={title}
+      bankId={bankId}
       engine={engine}
       words={words}
       status={status}
@@ -412,7 +441,7 @@ export function RaceStage({ title, onExit, engine, words, status, hint }: StageP
 }
 
 /** Sárkányok völgye: a sárkány életereje és az osztály pajzsa. */
-export function BossStage({ title, onExit, engine, words, status, hint }: StageProps) {
+export function BossStage({ title, bankId, onExit, engine, words, status, hint }: StageProps) {
   const t = useT()
   const session = engine.session
   const state = bossOf(session)
@@ -421,7 +450,9 @@ export function BossStage({ title, onExit, engine, words, status, hint }: StageP
   return (
     <ModeStage
       nameKey="game.mode.boss.name"
+      mode="boss"
       title={title}
+      bankId={bankId}
       engine={engine}
       words={words}
       status={status}

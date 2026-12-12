@@ -27,6 +27,7 @@ const ImportsPage = lazy(() => import('./import/imports-page').then((m) => ({ de
 const WaitingImportPage = lazy(() => import('./import/imports-page').then((m) => ({ default: m.WaitingImportPage })))
 const ResultsPage = lazy(() => import('./results-page').then((m) => ({ default: m.ResultsPage })))
 const PracticePage = lazy(() => import('./practice/practice-page').then((m) => ({ default: m.PracticePage })))
+const HomeworkLandingPage = lazy(() => import('./practice/homework-landing').then((m) => ({ default: m.HomeworkLandingPage })))
 const QuestionBankExportDialog = lazy(() => import('./export/question-bank-export-dialog').then((m) => ({ default: m.QuestionBankExportDialog })))
 const QuestionBankImportDialog = lazy(() => import('./import/question-bank-import-dialog').then((m) => ({ default: m.QuestionBankImportDialog })))
 const ExamEditor = lazy(() => import('./exam/exam-editor').then((m) => ({ default: m.ExamEditor })))
@@ -406,12 +407,26 @@ export default function App({
   }
   if (route === '/about') return <Suspense fallback={null}>{globalChrome}<AboutPage persistentStorage={storageStatus} /></Suspense>
   if (route === '/privacy') return <Suspense fallback={null}>{globalChrome}<PrivacyPage persistentStorage={storageStatus} /></Suspense>
-  if (route === '/gyakorlas') {
-    // A gyakorló bank a diák saját lapja: szoba, pont és tanár nélkül.
-    const practiceBank = new URLSearchParams(search).get('bank') ?? ''
+  if (route === '/hazi') {
+    const query = new URLSearchParams(search)
+    const practiceBank = query.get('bank') ?? ''
     return (
       <Suspense fallback={null}>
-        <PracticePage bankId={practiceBank} />
+        {practiceBank
+          ? <PracticePage bankId={practiceBank} homeworkMode />
+          : <HomeworkLandingPage />}
+      </Suspense>
+    )
+  }
+  if (route === '/gyakorlas') {
+    // A gyakorló bank a diák saját lapja: szoba, pont és tanár nélkül.
+    const query = new URLSearchParams(search)
+    const practiceBank = query.get('bank') ?? ''
+    const weakOnly = query.get('gyenge') === '1'
+    const homeworkMode = query.get('hazi') === '1'
+    return (
+      <Suspense fallback={null}>
+        <PracticePage bankId={practiceBank} weakOnly={weakOnly} homeworkMode={homeworkMode} />
       </Suspense>
     )
   }

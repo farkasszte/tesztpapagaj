@@ -19,6 +19,7 @@ export type RichTextNode = {
   header?: boolean;
   pending?: { image?: number; page?: number };
   crop?: { left: number; top: number; right: number; bottom: number };
+  occlusions?: { id: string; left: number; top: number; right: number; bottom: number; label: string }[];
 };
 
 /**
@@ -301,7 +302,16 @@ export function toProse(rich: RichText): ProseJSON {
       case 'table-cell':
         return { type: node.header ? 'table_header' : 'table_cell', content: paragraphs(node.content) };
       case 'block-image':
-        return { type: 'image-block', attrs: { src: pictureSrc(node), caption: node.alt ?? '', ratio: node.ratio ?? 1 } };
+        return {
+          type: 'image-block',
+          attrs: {
+            src: pictureSrc(node),
+            caption: node.alt ?? '',
+            ratio: node.ratio ?? 1,
+            ...(node.crop ? { crop: node.crop } : {}),
+            ...(node.occlusions ? { occlusions: node.occlusions } : {}),
+          },
+        };
       default: {
         // Inline content at the top level goes in a paragraph of its own.
         const alone = inline(node);

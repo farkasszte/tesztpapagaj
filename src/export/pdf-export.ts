@@ -49,6 +49,7 @@ import {
   questionIndentOf,
   MATCHING_INDENT,
   type AnswerKeyEntryItem,
+  type AnswerKeyScaleItem,
   type ChoiceGrid,
   type LayoutPlan,
   type MatchingSet,
@@ -90,6 +91,7 @@ import {
 } from './question-bank-export'
 import { PACKAGE_ZIP_ATTACHMENT_NAME, PACKAGE_ZIP_MIME_TYPE } from '../import/package-zip'
 import { t } from '../i18n/index'
+import { formatPercentRange, formatPointsRange } from './grade-scale'
 
 const PDF_MIME = 'application/pdf'
 const POINTS_PER_PX = 0.75
@@ -1132,7 +1134,76 @@ function drawItem(context: DrawContext, item: PageItem): void {
     case 'answer-key-entry':
       drawAnswerKeyEntry(context, item)
       return
+    case 'answer-key-scale':
+      drawAnswerKeyScale(context, item)
+      return
   }
+}
+
+function drawAnswerKeyScale(context: DrawContext, item: AnswerKeyScaleItem): void {
+  context.y -= 8
+  const padY = pt(TABLE_CELL_PADDING_PX.y)
+  const padX = pt(TABLE_CELL_PADDING_PX.x)
+  const rowHeight = BODY_LINE + 2 * padY + pt(1)
+  const totalHeight = HEADING_SIZE * HEADING_LINE_HEIGHT + 4 + (item.rows.length + 1) * rowHeight
+  ensureRoom(context, totalHeight)
+  drawTextLine(context, t('export.gradeScaleHeading'), {
+    font: 'bold',
+    size: BODY_SIZE,
+    line: HEADING_SIZE * HEADING_LINE_HEIGHT,
+  })
+  context.y -= 4
+  const tableWidth = Math.min(context.width, pt(340))
+  const colWidths = [tableWidth * 0.34, tableWidth * 0.33, tableWidth * 0.33]
+  const rows: { cells: string[]; header: boolean }[] = [
+    {
+      header: true,
+      cells: [t('export.gradeColGrade'), t('export.gradeColPercent'), t('export.gradeColPoints')],
+    },
+    ...item.rows.map((row) => ({
+      header: false,
+      cells: [row.label, formatPercentRange(row), formatPointsRange(row)],
+    })),
+  ]
+  for (const row of rows) {
+    const top = context.y
+    const bottom = top - rowHeight
+    let cellX = context.x
+    row.cells.forEach((cellText, column) => {
+      const colW = colWidths[column]!
+      if (row.header) {
+        context.page.drawRectangle({
+          x: cellX,
+          y: bottom,
+          width: colW,
+          height: rowHeight,
+          color: TAG_FILL,
+          borderColor: RULE,
+          borderWidth: 0.6,
+        })
+      } else {
+        context.page.drawRectangle({
+          x: cellX,
+          y: bottom,
+          width: colW,
+          height: rowHeight,
+          borderColor: RULE,
+          borderWidth: 0.6,
+        })
+      }
+      assertSupported(cellText, row.header ? context.fonts.bold : context.fonts.regular)
+      context.page.drawText(cellText, {
+        x: cellX + padX,
+        y: top - padY - BODY_SIZE,
+        font: row.header ? context.fonts.bold : context.fonts.regular,
+        size: BODY_SIZE,
+        color: INK,
+      })
+      cellX += colW
+    })
+    context.y = bottom
+  }
+  context.y -= 4
 }
 
 /** An Answer Key line's `[n]`, just past its blank at `x`, on the line that

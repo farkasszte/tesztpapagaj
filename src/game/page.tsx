@@ -309,8 +309,8 @@ export function GamePage({
       ) : mode === 'split' && bankBId && bankBId !== bankId && pairing && playable && playableB && bank && bankB ? (
         <SplitDevices
           banks={{
-            a: { name: bank.name, questions: pairing.a, words: playable.words },
-            b: { name: bankB.name, questions: pairing.b, words: playableB.words },
+            a: { id: bank.id, name: bank.name, questions: pairing.a, words: playable.words },
+            b: { id: bankB.id, name: bankB.name, questions: pairing.b, words: playableB.words },
           }}
           settings={{ timerSeconds, shuffleQuestions: shuffle }}
           onExit={exit}

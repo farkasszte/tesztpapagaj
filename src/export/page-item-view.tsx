@@ -17,6 +17,7 @@ import { Check, Lock, RotateCcw } from 'lucide-react'
 import { DifficultyBadge, TopicBadge } from '../editor/badges'
 import { DocView } from '../editor/doc-view'
 import { pointsLabel } from '../exam/points'
+import { formatPercentRange, formatPointsRange } from './grade-scale'
 import {
   hasAnswerBlank,
   headerHeightOf,
@@ -29,6 +30,7 @@ import {
   type AnswerKeyHeadingItem,
   answerKeyPointsText,
   answerKeyTotalText,
+  type AnswerKeyScaleItem,
   type AnswerKeySectionItem,
   printedLabel,
   printedNumberOf,
@@ -552,6 +554,30 @@ export function AnswerKeySection({ item }: { item: AnswerKeySectionItem }) {
   return <h3 className="answer-key-section">{item.title}</h3>
 }
 
+export function AnswerKeyScale({ item }: { item: AnswerKeyScaleItem }) {
+  return (
+    <div className="answer-key-scale">
+      <h3 className="answer-key-scale-heading">{t('export.gradeScaleHeading')}</h3>
+      <table className="answer-key-scale-table">
+        <tbody>
+          <tr>
+            <th><p><strong>{t('export.gradeColGrade')}</strong></p></th>
+            <th><p><strong>{t('export.gradeColPercent')}</strong></p></th>
+            <th><p><strong>{t('export.gradeColPoints')}</strong></p></th>
+          </tr>
+          {item.rows.map((row) => (
+            <tr key={row.label}>
+              <td><p>{row.label}</p></td>
+              <td><p>{formatPercentRange(row)}</p></td>
+              <td><p>{formatPointsRange(row)}</p></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export function AnswerKeyEntry({ item }: { item: AnswerKeyEntryItem }) {
   return (
     <div
@@ -797,6 +823,8 @@ export function PageItemMeasureView({ item }: { item: PageItem }) {
       return <AnswerKeySection item={item} />
     case 'answer-key-entry':
       return <AnswerKeyEntry item={item} />
+    case 'answer-key-scale':
+      return <AnswerKeyScale item={item} />
     default: {
       const unreachable: never = item
       return unreachable

@@ -58,9 +58,10 @@ import {
 } from '../exam/exam'
 import { stemNodesOf, type ProseMirrorJSON } from '../editor/question-doc'
 import { blankAnswerBlocks } from '../editor/blank'
-import { withPictureSizes } from '../editor/picture-geometry'
+import { imageOcclusionAnswersInNode, withPictureSizes } from '../editor/picture-geometry'
 import { pointsOfQuestion, sumOfPoints } from '../exam/points'
 import { t } from '../i18n/index'
+import { computeGradeRows, type GradeScaleConfig, type GradeScaleRow } from './grade-scale'
 import { answerVisibilityOf, shownChoices, type AnswerVisibility } from '../editor/hidden-answers'
 import { headerLineOf, type ExamHeader, type HeaderLine } from './page-header'
 import { DEFAULT_MARGIN, marginPx, marginsOf, sameMargins, type MarginSide, type PageMargins } from './page-margins'
@@ -655,6 +656,12 @@ export type PaperTotalItem = {
   text: string
 }
 
+export type AnswerKeyScaleItem = {
+  kind: 'answer-key-scale'
+  totalPoints: number
+  rows: GradeScaleRow[]
+}
+
 // One thing that occupies vertical space on a page, in print order.
 export type PageItem =
   | PaperTotalItem
@@ -663,6 +670,7 @@ export type PageItem =
   | AnswerKeyHeadingItem
   | AnswerKeySectionItem
   | AnswerKeyEntryItem
+  | AnswerKeyScaleItem
 
 // Which furniture a page carries. The first page takes the Name/Class/Date
 // line and the title; later pages take a Name blank alone; the answer key —
@@ -2017,7 +2025,7 @@ function answerKeyPartLine(
 // line — or, for a matching set, exactly one line per prompt, since each prompt
 // is a number on the test — because the key is derived before layout and the
 // id set guards repeats.
-function deriveAnswerKey(testItems: readonly PageItem[]): PageItem[] {
+function deriveAnswerKey(testItems: readonly PageItem[], gradeScale?: GradeScaleConfig): PageItem[] {
   // The key groups its lines by the test's Sections, under the test's own
   // titles, as the Exam words them. A heading cleared from the test still
   // names its group here: the key is a teacher's reference, and a run of
@@ -2081,6 +2089,14 @@ function deriveAnswerKey(testItems: readonly PageItem[]): PageItem[] {
       })
       continue
     }
+    const occlusionParts: AnswerKeyPartLine[] =
+      !item.question.suggestedAnswer && correctLettersOf(item.question).length === 0 && item.question.type !== 'ordering'
+        ? item.stem.flatMap(imageOcclusionAnswersInNode).map((occ) => ({
+            letter: occ.label,
+            answer: null,
+            suggestedAnswer: [{ type: 'paragraph', content: [{ type: 'text', text: occ.answer }] }],
+          }))
+        : []
     items.push({
       kind: 'answer-key-entry',
       number: item.question.number,
@@ -2094,7 +2110,14 @@ function deriveAnswerKey(testItems: readonly PageItem[]): PageItem[] {
       ...(item.question.suggestedAnswer
         ? { suggestedAnswer: item.question.suggestedAnswer }
         : {}),
+      ...(occlusionParts.length > 0 ? { parts: occlusionParts } : {}),
     })
+  }
+  if (gradeScale?.enabled && totalPoints !== undefined && totalPoints > 0) {
+    const rows = computeGradeRows(totalPoints, gradeScale.bands)
+    if (rows.length > 0) {
+      items.push({ kind: 'answer-key-scale', totalPoints, rows })
+    }
   }
   return items
 }
@@ -2150,6 +2173,7 @@ export function buildExportDocument(
   arrangement: Arrangement,
   selection: ExportContentSelection,
   version?: string,
+  gradeScale?: GradeScaleConfig,
 ): ExportDocument {
   const questions = deriveItems(exam, arrangement)
   const total = paperTotalOf(paperStyleRules(exam.paperStyle), questions)
@@ -2163,7 +2187,7 @@ export function buildExportDocument(
     },
     selection,
     test,
-    answerKey: deriveAnswerKey(test),
+    answerKey: deriveAnswerKey(test, gradeScale),
     ...(exam.header ? { header: exam.header } : {}),
     ...(exam.headingSize && exam.headingSize !== DEFAULT_HEADING_SIZE
       ? { headingSize: exam.headingSize }
@@ -2303,6 +2327,8 @@ export type PlanRequest = {
   /** The shuffled Version this paper is, named on every page; absent for the
    *  Working Copy's own arrangement, which prints no label. */
   version?: string
+  /** Optional grade threshold table printed at the end of the answer key. */
+  gradeScale?: GradeScaleConfig
 }
 
 /** The column counts a Paper Style may widen answers to, widest first. */
@@ -2581,6 +2607,7 @@ export function planExport({
   selection,
   measure,
   version,
+  gradeScale,
 }: PlanRequest): LayoutPlan {
-  return resolveLayout(buildExportDocument(exam, arrangement, selection, version), measure)
+  return resolveLayout(buildExportDocument(exam, arrangement, selection, version, gradeScale), measure)
 }

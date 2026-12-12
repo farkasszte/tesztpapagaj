@@ -29,7 +29,10 @@ export function SplitDevices({
   settings,
   onExit,
 }: {
-  banks: { a: { name: string; questions: Question[]; words: Map<string, PlayableWords> }; b: { name: string; questions: Question[]; words: Map<string, PlayableWords> } }
+  banks: {
+    a: { id?: string; name: string; questions: Question[]; words: Map<string, PlayableWords> }
+    b: { id?: string; name: string; questions: Question[]; words: Map<string, PlayableWords> }
+  }
   settings: Partial<ClassicSettings>
   onExit: () => void
 }) {
@@ -211,6 +214,7 @@ export function SplitDevices({
             <SplitStage
               engines={engines}
               names={{ a: banks.a.name, b: banks.b.name }}
+              bankIds={{ a: banks.a.id, b: banks.b.id }}
               words={{ a: banks.a.words, b: banks.b.words }}
               onExit={onExit}
             />,

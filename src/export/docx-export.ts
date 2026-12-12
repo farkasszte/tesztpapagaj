@@ -99,6 +99,7 @@ import {
   subpartsOpenLabelLine,
   PART_INDENT,
   type AnswerKeyEntryItem,
+  type AnswerKeyScaleItem,
   type AnswerKeySectionItem,
   type ChoiceGrid,
   type IdentityField,
@@ -120,6 +121,7 @@ import type { ProseMirrorJSON } from '../editor/question-doc'
 import { BLANK_LINE } from '../editor/blank'
 import { pictureKey, printedPictureWidth } from '../editor/picture-geometry'
 import { t } from '../i18n/index'
+import { formatPercentRange, formatPointsRange } from './grade-scale'
 
 const DOCX_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -1322,6 +1324,61 @@ function paperTotalParagraph(item: PaperTotalItem): Paragraph {
 // number, then the letter this arrangement earned — in bold, as print
 // draws it. The plan decided every one of those; nothing here reads a choice.
 
+function answerKeyScale(item: AnswerKeyScaleItem, build: BuildContext): (Paragraph | Table)[] {
+  const tableWidth = Math.min(build.contentWidth, 340)
+  const colWidths = [tableWidth * 0.34, tableWidth * 0.33, tableWidth * 0.33]
+  const rows: { cells: string[]; header: boolean }[] = [
+    {
+      header: true,
+      cells: [t('export.gradeColGrade'), t('export.gradeColPercent'), t('export.gradeColPoints')],
+    },
+    ...item.rows.map((row) => ({
+      header: false,
+      cells: [row.label, formatPercentRange(row), formatPointsRange(row)],
+    })),
+  ]
+  const cellMargins = {
+    top: twips(TABLE_CELL_PADDING_PX.y),
+    bottom: Math.max(0, twips(TABLE_CELL_PADDING_PX.y) - BLOCK_AFTER),
+    left: twips(TABLE_CELL_PADDING_PX.x),
+    right: twips(TABLE_CELL_PADDING_PX.x),
+  }
+  const borders = { top: CELL_BORDER, bottom: CELL_BORDER, left: CELL_BORDER, right: CELL_BORDER }
+  return [
+    new Paragraph({
+      text: t('export.gradeScaleHeading'),
+      heading: HeadingLevel.HEADING_3,
+      keepNext: true,
+      spacing: { before: 160, after: 40, ...headingLine(halfPointsOf('body'), HEADING_LINE_HEIGHT) },
+    }),
+    new Table({
+      width: { size: twips(tableWidth), type: WidthType.DXA },
+      columnWidths: gridOf(colWidths),
+      rows: rows.map(
+        (row) =>
+          new TableRow({
+            cantSplit: true,
+            tableHeader: row.header,
+            children: row.cells.map(
+              (cellText, column) =>
+                new TableCell({
+                  width: { size: twips(colWidths[column]!), type: WidthType.DXA },
+                  margins: cellMargins,
+                  shading: row.header ? { fill: 'F1F1F1' } : undefined,
+                  borders,
+                  children: [
+                    new Paragraph({
+                      children: [new TextRun({ text: cellText, bold: row.header })],
+                    }),
+                  ],
+                }),
+            ),
+          }),
+      ),
+    }),
+  ]
+}
+
 const answerKeyTitle = () => t('export.answerSection')
 
 function answerKeySection(item: AnswerKeySectionItem): Paragraph {
@@ -1452,6 +1509,8 @@ function itemContent(
       return [answerKeySection(item)]
     case 'answer-key-entry':
       return answerKeyEntry(item, build)
+    case 'answer-key-scale':
+      return answerKeyScale(item, build)
     default: {
       const unreachable: never = item
       return unreachable
