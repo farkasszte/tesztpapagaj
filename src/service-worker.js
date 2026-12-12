@@ -1,5 +1,4 @@
 const registryDatabaseName = 'test-parrot-exams-v1'
-const databaseVersion = 8
 const mediaStore = 'media-assets'
 
 // A héj gyorsítótára (`A2`): a kivetítéses játék akkor is induljon, ha az
@@ -67,7 +66,10 @@ self.addEventListener('activate', (event) => {
 
 function openDatabase(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, databaseVersion)
+    // Verziószám nélkül nyitunk: bármelyik sémaverzióról tudjuk olvasni a képeket.
+    // Ha az adatbázis még nem létezik, az upgrade-et megszakítjuk, és az appra bízzuk.
+    const request = indexedDB.open(name)
+    request.onupgradeneeded = () => request.transaction.abort()
     request.onerror = () => reject(request.error)
     request.onsuccess = () => resolve(request.result)
   })

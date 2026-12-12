@@ -10,8 +10,8 @@ import { useWorkspaceDrag } from '../editor/use-workspace-drag'
 import { ResolveImagesDialog } from '../editor/resolve-images-dialog'
 import { storedPicture } from '../editor/resolved-pictures'
 import { pendingImagesOfQuestions, withStoredPictures, type PendingImageResolution, type StoredPicture } from '../editor/pending-images'
-import { BarChart3, ClipboardCheck, Download, FolderOpen, Import, Pencil, PictureInPicture2, Plus, Search, Undo2, X } from 'lucide-react'
-import { ContextMenu, type MenuPoint } from '../context-menu'
+import { BarChart3, ClipboardCheck, Download, FileQuestion, FolderOpen, Import, Pencil, PictureInPicture2, Plus, Search, Undo2, X } from 'lucide-react'
+import { ContextMenu, type MenuItem, type MenuPoint } from '../context-menu'
 import { usePopOver } from '../editor/pop-over-context'
 import { navigate } from '../use-route'
 import { exportStudentBank } from './student-bank-export'
@@ -158,7 +158,7 @@ export function QuestionBankWorkspace({
   bank,
   layout,
   heading,
-  extraActions,
+  moreItems,
   service,
   filter,
   onFilterChange,
@@ -180,7 +180,7 @@ export function QuestionBankWorkspace({
    *  the bank and adds the actions that belong to the surface rather than to
    *  the bank. See `QuestionBankPane`. */
   heading?: ReactNode
-  extraActions?: ReactNode
+  moreItems?: readonly MenuItem[]
   service: QuestionBankWorkspaceService
   filter: QuestionBankFilter
   onFilterChange: (filter: QuestionBankFilter) => void
@@ -236,7 +236,7 @@ export function QuestionBankWorkspace({
       bank={{ questions: bank.questions }}
       layout={layout}
       heading={heading}
-      extraActions={extraActions}
+      {...(moreItems ? { moreItems } : {})}
       workingCopyIds={workingCopyIds}
       filter={filter}
       onFilterChange={onFilterChange}
@@ -402,7 +402,7 @@ export function QuestionBankTabsPane({
     openBankIds: [],
     activeBankId: null,
     filters: {},
-    pane: { bankPercent: 33 },
+    pane: { bankPercent: 33, bankOpen: true, outlineOpen: false },
   }))
   const [resources, setResources] = useState<Record<string, QuestionBankResource>>({})
   const [pickerBanks, setPickerBanks] = useState<QuestionBankSummary[] | null>(null)
@@ -516,8 +516,12 @@ export function QuestionBankTabsPane({
     data-import-bank-id={active?.id}
     data-import-bank-name={active?.name}
   >
-    {message && <p className="home-error bank-tabs-error" role="alert">{message}</p>}
-    <div className="bank-tabs-bar">
+    <header className="bank-pane-header">
+      <div className="bank-pane-title">
+        <FileQuestion aria-hidden="true" />
+        <h2>{t('bank.title')}</h2>
+      </div>
+      <div className="bank-tabs-bar">
       <div className="bank-tabs" role="tablist" aria-label={t('bank.openList')}>
         {workspace.openBankIds.map((id, index) => {
           const bank = resources[id]
@@ -569,9 +573,12 @@ export function QuestionBankTabsPane({
         onClick={() => void openPicker()}
       ><Plus /></button>}
     </div>
+    </header>
+    {message && <p className="home-error bank-tabs-error" role="alert">{message}</p>}
     {active ? <QuestionBankWorkspace
       key={active.id}
       bank={active}
+      heading={<h2 className="sr-only">{active.name}</h2>}
       service={service}
       filter={filter}
       onFilterChange={(nextFilter) => {
@@ -613,14 +620,6 @@ export function QuestionBankTabsPane({
         if (file) onImportBank(file)
       }}
     >
-      {/* The same chrome as an open bank, so the pane keeps its name while it
-          is empty. What follows is the editor's Get Started page: the three
-          ways a bank gets here, in the order they are reached for, on the
-          dotted ground Home uses for a space a card has not been put in yet.
-          The whole pane is also the drop target for a file. */}
-      <div className="question-bank-toolbar">
-        <header className="question-bank-header"><h2>{t('bank.title')}</h2></header>
-      </div>
       <div className="bank-get-started">
         <p className="bank-get-started-title">{t('bank.getStarted')}</p>
         <div className="bank-get-started-actions">
@@ -906,25 +905,26 @@ export function QuestionBankPage({
           />
           {nameError && <p className="home-error bank-name-error" role="alert">{nameError}</p>}
         </div>}
-        extraActions={<>
-          {popOver.supported && <button
-            type="button"
-            className="secondary-button"
-            title={t('bank.keepOnTop')}
-            onClick={() => popOver.open(bank.id)}
-          >
-            <PictureInPicture2 aria-hidden="true" />
-            {t('bank.popOver')}
-          </button>}
-          <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => setDiagnosticsOpen(true)}>
-            <BarChart3 aria-hidden="true" />
-            {t('diag.button')}
-          </button>
-          <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => onImportInto(bank.id)}>
-            <Import aria-hidden="true" />
-            {t('bank.import')}
-          </button>
-        </>}
+        moreItems={[
+          ...(popOver.supported ? [{
+            kind: 'action' as const,
+            label: t('bank.popOver'),
+            icon: <PictureInPicture2 />,
+            onSelect: () => popOver.open(bank.id),
+          }] : []),
+          {
+            kind: 'action',
+            label: t('diag.button'),
+            icon: <BarChart3 />,
+            onSelect: () => setDiagnosticsOpen(true),
+          },
+          {
+            kind: 'action',
+            label: t('bank.import'),
+            icon: <Import />,
+            onSelect: () => onImportInto(bank.id),
+          },
+        ]}
         service={bankWorkspaces}
         filter={filter}
         onFilterChange={setFilter}

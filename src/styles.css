@@ -21,6 +21,8 @@
   /* The Question Bank window and the strip its tabs sit on. The strip is
      deliberately darker than any authoring surface: it is frame, not paper. */
   --bank-chrome: #e9ddcb;
+  --editor-bar-height: 64px;
+  --divider: #e8dfd2;
   --bank-frame-line: #d3c2ac;
 
   /* Badge tints. Muted enough to sit inside a page of prose without shouting,
@@ -111,11 +113,12 @@ button { cursor: pointer; }
 }
 
 .document-bar {
-  flex: none; position: sticky; top: 0; z-index: 20; min-height: 58px; padding: 9px 18px;
+  flex: none; position: sticky; top: 0; z-index: 20;
+  height: var(--editor-bar-height); box-sizing: border-box; padding: 0 18px;
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
-  border-bottom: 1px solid #e8dfd2; background: #fffaf3;
+  border-bottom: 1px solid var(--divider); background: #fffaf3;
 }
-.document-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.document-identity { display: flex; flex: 0 1 auto; align-items: center; gap: 10px; min-width: 0; }
 .document-title-stack { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .document-menus { display: flex; align-items: center; gap: 2px; padding-left: 3px; }
 .document-menu-button {
@@ -133,13 +136,24 @@ button { cursor: pointer; }
   /* Leave the document actions one stable header row at desktop widths. The
      title remains roomy while Save, Discard and its Working Copy status are
      present instead of making the sticky bar grow after scrolling begins. */
-  width: min(280px, 34vw); padding: 1px 7px 2px; border: 1px solid transparent;
+  width: min(280px, 34vw); max-width: 100%; padding: 1px 7px 2px; border: 1px solid transparent;
   border-radius: 4px; color: #332a24; background: transparent; font-size: 18px; outline: none;
 }
 .document-title:hover { border-color: #d8cbbb; }
 .document-title:focus { border-color: #b65f43; box-shadow: inset 0 0 0 1px #b65f43; }
 .header-actions, .dialog-actions { display: flex; align-items: center; gap: 10px; }
-.header-actions { flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.header-actions { flex: none; align-self: stretch; justify-content: flex-end; gap: 7px; }
+.bank-dock-toggle {
+  position: fixed; z-index: 70; right: 18px; bottom: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; padding: 0; border: 1px solid var(--divider); border-radius: 10px;
+  color: #6e5b4d; background: #fffaf3; box-shadow: 0 2px 8px rgb(55 42 33 / 14%);
+}
+.bank-dock-toggle:hover { color: #332a24; background: #f7eee3; }
+.bank-dock-toggle:focus-visible { outline: 2px solid #8a6a4c; outline-offset: 2px; }
+.bank-dock-toggle svg { width: 19px; height: 19px; }
+.bank-dock-toggle[data-open='true'] { border-color: transparent; background: transparent; box-shadow: none; }
+.bank-dock-toggle[data-open='true']:hover { background: rgb(110 91 77 / 10%); }
 .document-edit-actions { display: flex; align-items: center; gap: 1px; padding-right: 6px; border-right: 1px solid var(--paper-outline); }
 /* Its own width, whatever it is saying. The four states are four different
    sentences, and this changes on every keystroke: as text in a wrapping flex
@@ -369,13 +383,139 @@ button { cursor: pointer; }
 .authoring-workspace {
   --bank-column: 33%;
   --bank-divider: 6px;
-  display: grid; grid-template-columns: 1fr var(--bank-divider) var(--bank-column);
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--bank-divider) var(--bank-column);
   align-items: stretch;
+  transition: grid-template-columns 220ms ease;
 }
+.authoring-workspace[data-bank-open='false'] { grid-template-columns: minmax(0, 1fr) 0px 0%; }
+.authoring-workspace[data-resizing] { transition: none; }
+.workspace-resizer[hidden] { display: block; visibility: hidden; border: 0; }
+.authoring-workspace[data-bank-open='false'] .question-bank-authoring { visibility: hidden; transition: visibility 0s 220ms; }
+@media (prefers-reduced-motion: reduce) { .authoring-workspace { transition: none; } }
+
+.exam-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.exam-body { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
+.exam-body > .editor-output { flex: 1 1 auto; }
+.exam-scroll-row { display: flex; min-height: 100%; }
+.exam-scroll-row::after { content: ''; flex: none; width: 76px; transition: width 220ms ease; }
+.exam-body[data-outline-open] .exam-scroll-row::after { width: 0; }
+@media (prefers-reduced-motion: reduce) { .exam-scroll-row::after { transition: none; } }
+
+.exam-outline-rail {
+  position: sticky; top: 0; align-self: flex-start; z-index: 15;
+  flex: none; width: 76px; height: calc(100vh - var(--editor-bar-height));
+  display: flex; overflow: hidden;
+  transition: width 220ms ease;
+}
+.exam-outline-rail[data-open='true'] { width: 344px; }
+@media (prefers-reduced-motion: reduce) { .exam-outline-rail { transition: none; } }
+.exam-outline-pane {
+  flex: none; width: 344px; min-height: 0; display: flex; overflow: hidden; background: transparent;
+  transition: width 220ms ease;
+}
+.exam-outline-pane[data-open='false'] { width: 76px; }
+.exam-outline-pane > .exam-outline { flex: none; width: 344px; }
+@media (prefers-reduced-motion: reduce) { .exam-outline-pane { transition: none; } }
+.exam-outline { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.exam-outline-header {
+  flex: none; display: flex; align-items: center; height: 36px; margin: 12px 0 6px;
+  padding: 0 10px 0 76px;
+}
+.exam-outline-header h2 { margin: 0; color: #6e5b4d; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.exam-outline-sections { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 4px 8px 16px 40px; list-style: none; }
+.exam-outline-section + .exam-outline-section { margin-top: 14px; }
+.exam-outline-heading {
+  margin: 0 0 4px; overflow: hidden; color: #332a24;
+  font-size: 13.5px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap;
+}
+.exam-outline-list {
+  display: flex; flex-direction: column; margin: 0 0 0 6px; padding: 0; list-style: none;
+  border-left: 2px solid var(--divider);
+}
+.exam-outline-empty { margin: 0 4px; color: #7a6a5c; font-size: 12.5px; }
+.exam-outline-sections > .exam-outline-empty, .exam-outline > .exam-outline-empty { margin: 0 40px; }
+.exam-outline-section .exam-outline-empty { margin: 2px 0 0 6px; padding: 4px 0 4px 16px; border-left: 2px solid var(--divider); }
+.exam-outline-item { position: relative; display: flex; align-items: center; margin-left: -2px; }
+.exam-outline-row {
+  position: relative; display: block; flex: 1 1 auto; min-width: 0;
+  padding: 5px 24px 5px 14px; border: 0; border-left: 2px solid transparent; border-radius: 0 6px 6px 0;
+  color: #4e3b2f; background: transparent; font: inherit; text-align: left; cursor: pointer;
+}
+.exam-outline-item:hover .exam-outline-row { background: rgb(110 91 77 / 7%); }
+.exam-outline-item[data-selected] .exam-outline-row { background: var(--paper-accent-wash); }
+.exam-outline-remove {
+  position: absolute; right: 26px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  padding: 0; border: 0; border-radius: 4px; color: #8a7666; background: transparent; opacity: 0;
+}
+.exam-outline-remove svg { width: 14px; height: 14px; }
+.exam-outline-remove:hover { color: var(--paper-danger); background: var(--paper-danger-wash); }
+.exam-outline-remove:focus-visible { opacity: 1; outline: 2px solid #8a6a4c; outline-offset: -2px; }
+.exam-outline-item:hover .exam-outline-remove { opacity: 1; }
+.exam-outline-item:hover .question-row-points { visibility: hidden; }
+.exam-outline-grip {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 24px;
+  border-radius: 4px; color: #8a7666; cursor: grab; opacity: 0; touch-action: none;
+  transition: opacity .12s ease;
+}
+.exam-outline-grip svg { width: 15px; height: 15px; }
+.exam-outline-item:hover .exam-outline-grip, .exam-outline-item[data-dragging] .exam-outline-grip { opacity: 1; }
+.exam-outline-grip:hover { color: #4e3b2f; background: rgb(110 91 77 / 10%); }
+.exam-outline-grip:active { cursor: grabbing; }
+.exam-outline-row:focus-visible { outline: 2px solid #8a6a4c; outline-offset: -2px; }
+.exam-outline-row[aria-current='location'] { border-left-color: var(--paper-accent); color: var(--paper-accent); }
+.exam-outline-row[aria-current='location'] .question-row-number { color: inherit; }
+.exam-outline-item[data-dragging] { opacity: 0.4; }
+.exam-outline-item[data-drop]::after {
+  content: ''; position: absolute; left: 8px; right: 4px; height: 2px; border-radius: 1px;
+  background: var(--paper-accent);
+}
+.exam-outline-item[data-drop='before']::after { top: -1px; }
+.exam-outline-item[data-drop='after']::after { bottom: -1px; }
+.question-drag-preview .exam-outline-item { width: 270px; margin: 0; background: #fffdf8; }
+.question-drag-preview .exam-outline-grip { opacity: 1; }
+
+.question-line {
+  display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap;
+  font-size: 13px;
+}
+.question-line > * { flex: none; }
+.question-row-number { color: #4e3b2f; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.question-row-points { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+.question-line .badge {
+  height: 18px; box-sizing: border-box; padding: 0 6px; gap: 0; font-size: 12px; line-height: 16px;
+}
+.question-line .badge svg { display: none; }
+.question-line .badge-difficulty[data-icon-only] { width: 22px; justify-content: center; padding: 0; }
+.question-line .badge-difficulty[data-icon-only] svg { display: block; width: 15px; height: 15px; }
+.question-line-type { flex: 0 0.05 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.question-line-topics { flex: 0 1 auto !important; display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.question-line-topics .badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.exam-outline-toggle {
+  position: absolute; z-index: 61; top: 12px; left: 28px;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 8px;
+  color: #6e5b4d; background: transparent;
+}
+.exam-outline-toggle:hover { border-color: #d8cbbb; background: #f7eee3; }
+.exam-outline-toggle svg { flex: none; width: 18px; height: 18px; }
+.exam-outline-toggle[aria-expanded='true'] { width: auto; gap: 10px; padding: 0 12px 0 8px; }
+.exam-outline-toggle-label { color: #6e5b4d; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.exam-question[data-outline-flash] { animation: outline-flash 1.2s ease-out; }
+@keyframes outline-flash {
+  0%, 35% { background: var(--paper-accent-wash); box-shadow: 0 0 0 6px var(--paper-accent-wash); }
+  100% { background: transparent; box-shadow: 0 0 0 6px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .exam-question[data-outline-flash] { animation: none; outline: 2px solid var(--paper-accent); } }
+.exam-workspace .exam-question { scroll-margin-top: 16px; }
+
 /* The Exam's lane, and the only thing in the editor that scrolls. Both ways:
    the sheet keeps its printed width, so a narrow lane scrolls sideways rather
    than showing a layout the printer will not produce. */
 .editor-output { min-width: 0; min-height: 0; overflow: auto; }
+.draft-document { flex: 1 1 auto; min-width: 0; }
 /* The workspace fills its lane, so a drop aimed at the pane rather than the
    paper lands however tall the window is. */
 .editor-output .exam-workspace { min-height: 100%; overflow: visible; }
@@ -383,38 +523,50 @@ button { cursor: pointer; }
 /* The divider. A real control: it takes focus and answers the arrow keys, so
    the split is resizable without a pointer. */
 .workspace-resizer {
-  min-height: 0; cursor: col-resize;
-  background: var(--bank-chrome); border-left: 1px solid #e8dfd2;
+  min-height: 0; cursor: col-resize; border-left: 1px solid var(--divider);
+  background: linear-gradient(to bottom,
+    #fffaf3 0 calc(var(--editor-bar-height) - 1px),
+    var(--divider) calc(var(--editor-bar-height) - 1px) var(--editor-bar-height),
+    var(--app-ground) var(--editor-bar-height));
 }
 .workspace-resizer:hover, .workspace-resizer:focus-visible { background: #e3d2bd; }
 .workspace-resizer:focus-visible { outline: 2px solid #8a6a4c; outline-offset: -2px; }
 
 /* ---------------------------------------------------------------------------
-   The Question Bank pane: a window inside the editor.
-
-   Chrome's model, because these are tabs and a teacher already knows how those
-   behave. A darker strip carries them; the active tab takes the window's own
-   colour so the two read as one surface rather than two browns that nearly
-   agree; and a single stroke draws the window's edge, running under the tabs
-   and around the scroll area, so the tab strip is visibly not part of the bank
-   it opens. The new-tab plus follows the last tab, where Chrome puts it. */
+   The Question Bank pane: a window inside the editor. */
 .question-bank-authoring {
-  min-width: 0; min-height: 0; background: var(--bank-chrome);
+  position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--app-ground);
+}
+.question-bank-authoring[data-remove-over] { box-shadow: inset 0 0 0 2px var(--paper-danger); }
+.bank-remove-drop {
+  position: absolute; inset: 0; z-index: 5; display: grid; place-items: center;
+  background: rgb(248 224 218 / 88%); pointer-events: none;
+}
+.bank-remove-drop span {
+  padding: 8px 14px; border: 1px solid var(--paper-danger); border-radius: 999px;
+  color: var(--paper-danger); background: #fffaf3; font-weight: 700;
 }
 .bank-tabs-pane {
-  display: flex; flex-direction: column; height: 100%; min-height: 0;
-  padding: 0 10px 10px; background: var(--bank-chrome);
+  display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--app-ground);
 }
-.bank-tabs-pane > .question-bank { flex: 1 1 auto; height: auto; min-height: 0; }
-/* The strip's last pixel row is the window's own top border. An inactive tab
-   is transparent there, so the border runs on through it; the active tab
-   paints over it, and the tab and the bank below become one surface with no
-   line between them. The overlap lives here rather than on the active tab so
-   that nothing inside the horizontally scrolling tab list overflows it
-   vertically — that is what puts a second scrollbar on the strip. */
+.bank-pane-header {
+  flex: none; height: var(--editor-bar-height); box-sizing: border-box; padding: 0 12px 0 16px;
+  background: #fffaf3;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title close' 'tabs close';
+  grid-template-rows: 1fr auto; column-gap: 8px;
+  border-bottom: 1px solid var(--divider);
+}
+.bank-pane-title { grid-area: title; align-self: end; display: flex; align-items: center; gap: 6px; min-width: 0; padding-bottom: 2px; color: #6e5b4d; }
+.bank-pane-title svg { flex: none; width: 14px; height: 14px; }
+.bank-pane-title h2 {
+  margin: 0; overflow: hidden; font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; text-overflow: ellipsis; white-space: nowrap;
+}
+.bank-tabs-pane > .question-bank { flex: 1 1 auto; height: auto; min-height: 0; border: 0; border-radius: 0; background: transparent; }
+.bank-tabs-pane > .question-bank .question-bank-toolbar { background: var(--app-ground); }
 .bank-tabs-bar {
-  position: relative; z-index: 1; margin-bottom: -1px;
-  display: flex; align-items: stretch; gap: 2px; padding: 8px 0 0;
+  grid-area: tabs; position: relative; z-index: 1; margin-bottom: -1px; min-width: 0;
+  display: flex; align-items: flex-end; gap: 2px; padding: 2px 0 0 18px;
 }
 /* Tabs give up width to each other before the strip scrolls, and the plus
    never gives up any, so it stays reachable however many banks are open. */
@@ -515,7 +667,10 @@ button { cursor: pointer; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .question-bank-header h2 { margin: 0; font-size: 16px; }
-.question-bank-header-actions { display: flex; align-items: center; gap: 6px; }
+.question-bank-header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+/* A bank oldal További műveletek gombja: diszkrét ikon az Új kérdés mellett. */
+.question-bank-more-button { border-color: transparent; background: transparent; }
+.question-bank-more-button:hover, .question-bank-more-button[aria-expanded='true'] { background: #f2e6d8; color: var(--paper-accent); }
 .question-bank-header .secondary-button, .question-bank-header .primary-button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 11px;
 }
@@ -931,14 +1086,14 @@ button { cursor: pointer; }
    heading is no taller with it. The PDF and DOCX adapters right-align it too. */
 .answer-key-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .answer-key-total { font: 400 15px/1.2 Georgia, serif; }
-/* An entry's `[n]`, when it has Points, follows its blank, before any Question Metadata. */
-.answer-key-entry--pointed { grid-template-columns: 42px 56px auto minmax(0, 1fr); }
-.answer-key-points { white-space: nowrap; }
+.answer-key-points { grid-column: 4; justify-self: end; white-space: nowrap; }
 .answer-key-section { margin: 0 0 10px; font: 700 17px/1.2 Georgia, serif; }
 .answer-key-entry {
-  display: grid; grid-template-columns: 42px 56px minmax(0, 1fr);
+  display: grid; grid-template-columns: 42px 56px minmax(0, 1fr) auto;
   align-items: center; gap: 8px; margin: 0 0 8px;
 }
+/* Sorszám, válasz, kérdés-metaadatok, és — ha van pontszám — a [n] a jobb margón, az összpontszám alatt. */
+.answer-key-metadata { grid-column: 3; }
 .answer-key-answer { min-height: 1.3em; border-bottom: 1px solid #332a24; text-align: center; }
 /* A Suggested Answer takes the lines under its entry, starting under the
    blank. The PDF and DOCX adapters indent it by the same 50px. */
@@ -949,14 +1104,14 @@ button { cursor: pointer; }
    letter where a question's number goes and the answer on the blank beside it. */
 .answer-key-parts { grid-column: 1 / -1; display: grid; gap: 6px; padding-left: 50px; }
 .answer-key-part {
-  display: grid; grid-template-columns: 24px 56px minmax(0, 1fr);
+  display: grid; grid-template-columns: 24px 56px minmax(0, 1fr) auto;
   align-items: center; gap: 8px;
 }
 .answer-key-part .answer-key-suggested { grid-column: 3 / -1; }
 /* A Subpart's line is labelled with its place under its Part, `b (iii)`, so
    an entry with any takes a wider label column for every line, keeping its
    blanks in one column. The PDF adapter widens its own by the same 56px. */
-.answer-key-parts--subparts .answer-key-part { grid-template-columns: 56px 56px minmax(0, 1fr); }
+.answer-key-parts--subparts .answer-key-part { grid-template-columns: 56px 56px minmax(0, 1fr) auto; }
 .answer-key-metadata { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .answer-key-metadata .badge { padding: 0 7px; font: 11px/1.55 Arial, Helvetica, sans-serif; }
 .answer-key-metadata .badge svg { width: 11px; height: 11px; }
@@ -2236,22 +2391,32 @@ body.margins-guides .exam-page::after {
    shrinking it would mean showing a layout the printer will not produce. The
    workspace scrolls instead. */
 @media (max-width: 880px) {
-  /* Too narrow for two panes: the bank goes above the sheet rather than
-     squeezing it, and the divider has nothing left to divide. */
-  .editor-shell { height: auto; overflow: visible; }
-  .editor-shell > .authoring-workspace { grid-template-rows: none; }
-  .authoring-workspace {
-    --bank-divider: 0px; grid-template-columns: 1fr;
+  .authoring-workspace,
+  .authoring-workspace[data-bank-open='false'] {
+    --bank-divider: 0px; grid-template-columns: minmax(0, 1fr); transition: none;
   }
-  .editor-output { overflow: visible; }
-  .editor-output .exam-workspace { min-height: calc(100vh - 58px); }
-  .question-bank-authoring { height: auto; }
-  .bank-tabs-pane { padding: 0; }
-  .question-bank {
-    height: auto; max-height: 44vh;
-    border-width: 1px 0 0; border-radius: 0;
+  .workspace-resizer, .workspace-resizer[hidden] { display: none; }
+  .question-bank-authoring {
+    position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(420px, 92vw);
+    box-shadow: -8px 0 24px rgb(55 42 33 / 22%);
+    transform: translateX(0); transition: transform 220ms ease, visibility 0s;
   }
-  .workspace-resizer { display: none; }
+  .authoring-workspace[data-bank-open='false'] .question-bank-authoring {
+    transform: translateX(105%); transition: transform 220ms ease, visibility 0s 220ms;
+  }
+  .exam-outline-rail, .exam-outline-rail[data-open] { width: 76px; overflow: visible; }
+  .exam-scroll-row::after { width: 0; }
+  .exam-outline-pane {
+    position: fixed; z-index: 60; top: var(--editor-bar-height); left: 0; bottom: 0; width: min(300px, 88vw);
+    height: auto; background: var(--app-ground);
+    box-shadow: 8px 0 24px rgb(55 42 33 / 22%);
+    transform: translateX(0); transition: transform 220ms ease, visibility 0s;
+  }
+  .exam-outline-pane[data-open='false'] {
+    width: min(300px, 88vw); transform: translateX(-105%);
+    transition: transform 220ms ease, visibility 0s 220ms; visibility: hidden;
+  }
+  .exam-outline-pane > .exam-outline { width: 100%; }
   .exam-workspace { padding: 16px 0; }
   .dialog-backdrop { padding: 0; }
   /* Keep the output-faithful paper available: the dialog stacks rather than
@@ -5149,3 +5314,79 @@ button.pop-over-chip-option[aria-pressed='true'] svg { visibility: visible; }
 .results-hw-ok { margin: 0; font-size: 0.875rem; font-weight: 600; color: #3f6b46; }
 .bank-hw-check { display: flex; flex-direction: row !important; align-items: center; gap: 8px; }
 .bank-hw-check input { width: auto !important; }
+
+.upgrade-blocked {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding: 12px 20px;
+  background: #fdecc8;
+  border-bottom: 1px solid #d4a656;
+  color: #3d2a0d;
+  font-size: 0.875rem;
+}
+.upgrade-blocked p {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+/* Csillagozott elemek és Lomtár */
+.home-star-btn,
+.card-star-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #9c8977;
+}
+.home-star-btn:hover,
+.card-star-button:hover {
+  color: #c87a24;
+  background: #f7eee3;
+}
+.home-star-btn[data-starred='true'],
+.card-star-button[data-starred='true'] {
+  color: #c87a24;
+}
+.card-star-button {
+  position: absolute;
+  top: 7px;
+  right: 34px;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+}
+.card-star-button svg { width: 15px; height: 15px; }
+.exam-card-star { top: auto; right: 24px; bottom: 0; }
+.exam-card-frame .exam-card-caption { padding-right: 52px; }
+.question-bank-card h2 { padding-right: 54px; }
+.trash-days-badge {
+  display: inline-block;
+  margin: 4px 0 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f8e0da;
+  color: #a3321f;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.exam-card-frame[data-trashed] .trash-days-badge {
+  margin-top: 6px;
+}
+.collection-trash-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid #eec8be;
+  border-radius: 8px;
+  background: #fdf4f1;
+  color: #7c3829;
+  font-size: 0.875rem;
+}
+.folder-chip--trash {
+  margin-top: 6px;
+  border-top: 1px solid #e8dfd2;
+  padding-top: 10px;
+}

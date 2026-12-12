@@ -35,12 +35,17 @@ const clampPercent = (percent: number) =>
 
 export function WorkspaceSplit({
   bank,
-  workingCopy,
+  exam,
+  bankOpen = true,
+  animate = true,
   initialBankPercent = DEFAULT_BANK_PERCENT,
   onBankPercentChange,
 }: {
   bank: ReactNode
-  workingCopy: ReactNode
+  /** A dolgozat oszlopa: fejléc, vázlat és oldalak. */
+  exam: ReactNode
+  bankOpen?: boolean
+  animate?: boolean
   initialBankPercent?: number
   onBankPercentChange?: (percent: number) => void
 }) {
@@ -64,14 +69,21 @@ export function WorkspaceSplit({
   }, [changeBankPercent])
 
   const dragging = useRef<number | null>(null)
+  const [resizing, setResizing] = useState(false)
 
   const style = {
     '--bank-column': `${bankPercent}%`,
   } as CSSProperties
 
   return (
-    <div className="authoring-workspace" ref={container} style={style}>
-      <div className="editor-output">{workingCopy}</div>
+    <div
+      className="authoring-workspace"
+      ref={container}
+      style={style}
+      data-bank-open={bankOpen ? 'true' : 'false'}
+      data-resizing={resizing || !animate ? 'true' : undefined}
+    >
+      <div className="exam-column">{exam}</div>
       {/* The divider is a real control rather than a decorated border: it
           takes focus and answers the arrow keys, so the split is resizable
           without a pointer. */}
@@ -81,6 +93,7 @@ export function WorkspaceSplit({
         tabIndex={0}
         aria-orientation="vertical"
         aria-label={t('bank.resize')}
+        hidden={!bankOpen}
         aria-valuenow={Math.round(bankPercent)}
         aria-valuemin={MIN_BANK_PERCENT}
         aria-valuemax={MAX_BANK_PERCENT}
@@ -92,6 +105,7 @@ export function WorkspaceSplit({
           event.preventDefault()
           event.currentTarget.focus()
           dragging.current = event.pointerId
+          setResizing(true)
           event.currentTarget.setPointerCapture(event.pointerId)
         }}
         onPointerMove={(event: ReactPointerEvent<HTMLDivElement>) => {
@@ -101,12 +115,14 @@ export function WorkspaceSplit({
         onPointerUp={(event: ReactPointerEvent<HTMLDivElement>) => {
           if (dragging.current !== event.pointerId) return
           dragging.current = null
+          setResizing(false)
           if (event.currentTarget.hasPointerCapture(event.pointerId)) {
             event.currentTarget.releasePointerCapture(event.pointerId)
           }
         }}
         onLostPointerCapture={() => {
           dragging.current = null
+          setResizing(false)
         }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

@@ -94,6 +94,21 @@ export type DropIntent =
     }
   | { kind: 'section-end'; sectionId: string; opensBelow: string | null }
   | { kind: 'new-section'; afterSectionId: string | null; armed: boolean; opensBelow: string | null }
+  | { kind: 'remove'; opensBelow: null }
+
+export function removeIntent(source: DragSource): DropIntent | null {
+  return source.pane === 'exam-draft' ? { kind: 'remove', opensBelow: null } : null
+}
+
+export function outlineDropIntent(
+  source: DragSource,
+  field: Omit<DropField, 'openNewSection'>,
+  point: { x: number; y: number },
+): DropIntent | null {
+  const intent = dropIntent(source, { ...field, openNewSection: null }, point)
+  if (!intent || intent.kind === 'new-section' || intent.kind === 'remove') return null
+  return { ...intent, opensBelow: null }
+}
 
 /** What one rendered question draws while a gesture is in flight: an insertion
  *  line on one of its edges, or nothing. */

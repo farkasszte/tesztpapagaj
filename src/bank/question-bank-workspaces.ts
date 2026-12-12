@@ -17,6 +17,8 @@ import {
   MEDIA_ASSET_STORE,
   STORAGE_NAME,
   STORAGE_VERSION,
+  releasedOnVersionChange,
+  waitWhileBlocked,
 } from '../storage/storage-schema'
 
 export const UNTITLED_QUESTION_BANK = 'Untitled Question Bank'
@@ -95,18 +97,32 @@ export type BankWorkspaceContext = {
   examId: string
 }
 
+export type EditorPanes = {
+  bankPercent: number
+  bankOpen: boolean
+  outlineOpen: boolean
+}
+
+const DEFAULT_PANES: EditorPanes = { bankPercent: 33, bankOpen: true, outlineOpen: false }
+
+const copyPanes = (pane: Partial<EditorPanes> | undefined): EditorPanes => ({
+  bankPercent: pane?.bankPercent ?? DEFAULT_PANES.bankPercent,
+  bankOpen: pane?.bankOpen ?? DEFAULT_PANES.bankOpen,
+  outlineOpen: pane?.outlineOpen ?? DEFAULT_PANES.outlineOpen,
+})
+
 export type QuestionBankTabsWorkspace = {
   openBankIds: string[]
   activeBankId: string | null
   filters: Record<string, QuestionBankFilter>
-  pane: { bankPercent: number }
+  pane: EditorPanes
 }
 
 export const DEFAULT_BANK_TABS_WORKSPACE: QuestionBankTabsWorkspace = {
   openBankIds: [],
   activeBankId: null,
   filters: {},
-  pane: { bankPercent: 33 },
+  pane: { ...DEFAULT_PANES },
 }
 
 type StoredTabsWorkspace = QuestionBankTabsWorkspace & {
@@ -133,7 +149,7 @@ const copyTabsWorkspace = (workspace: QuestionBankTabsWorkspace): QuestionBankTa
   filters: Object.fromEntries(
     Object.entries(workspace.filters).map(([id, filter]) => [id, copyFilter(filter)]),
   ),
-  pane: { ...workspace.pane },
+  pane: copyPanes(workspace.pane),
 })
 
 export function openBankTab(
@@ -252,11 +268,10 @@ function createGlobalStores(database: IDBDatabase) {
 
 function openRegistry(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(STORAGE_NAME, STORAGE_VERSION)
+    const request = waitWhileBlocked(indexedDB.open(STORAGE_NAME, STORAGE_VERSION))
     request.onupgradeneeded = () => createGlobalStores(request.result)
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => resolve(releasedOnVersionChange(request.result))
     request.onerror = () => reject(request.error)
-    request.onblocked = () => reject(new Error(t('errors.storageOpen', { name: STORAGE_NAME })))
   })
 }
 
@@ -486,7 +501,16 @@ export function createQuestionBankWorkspaceService(
     async updatePane(context: BankWorkspaceContext, bankPercent: number) {
       return mutateWorkspace(context, (workspace) => ({
         ...copyTabsWorkspace(workspace),
-        pane: { bankPercent: Math.min(80, Math.max(20, bankPercent)) },
+        pane: { ...copyPanes(workspace.pane), bankPercent: Math.min(80, Math.max(20, bankPercent)) },
+      }))
+    },
+    async updatePanes(
+      context: BankWorkspaceContext,
+      change: Partial<Pick<EditorPanes, 'bankOpen' | 'outlineOpen'>>,
+    ) {
+      return mutateWorkspace(context, (workspace) => ({
+        ...copyTabsWorkspace(workspace),
+        pane: { ...copyPanes(workspace.pane), ...change },
       }))
     },
     async carryWorkspace(from: BankWorkspaceContext, to: BankWorkspaceContext) {

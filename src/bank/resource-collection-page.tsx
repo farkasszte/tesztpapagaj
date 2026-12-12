@@ -12,9 +12,15 @@ import {
   createFolder,
   folderIn,
   foldersIn,
+  isStarredIn,
+  isTrashedIn,
+  moveToTrash,
   placeInFolder,
   removeFolder,
   renameFolder,
+  restoreFromTrash,
+  toggleStar,
+  trashedAtIn,
   useFolderState,
 } from './folders'
 import { countOf, t } from '../i18n/index'
@@ -57,16 +63,21 @@ export function ResourceCollectionPage({
   // A `useFolderState` maga figyeli a tárolót, ezért áthelyezés, átnevezés és
   // törlés után újrarajzol — nincs szükség kézi „frissítés" jelzésre.
   const folderState = useFolderState()
-  const [chosen, setChosen] = useState<'all' | 'none' | string>('all')
+  const [chosen, setChosen] = useState<'all' | 'starred' | 'none' | 'trash' | string>('all')
   const [draft, setDraft] = useState('')
   const [creating, setCreating] = useState(false)
   const folders = useMemo(() => foldersIn(folderState, kind), [folderState, kind])
   const place = (id: string, folderId: string | null) => {
     placeInFolder(kind, id, folderId)
   }
-  const selected = chosen === 'all' || chosen === 'none'
+  const selected = chosen === 'all' || chosen === 'starred' || chosen === 'none' || chosen === 'trash'
     ? null
     : folders.find((folder) => folder.id === chosen) ?? null
+  const isExams = kind === 'exams'
+  const allRaw = isExams ? exams : banks
+  const activeAll = allRaw.filter((resource) => !isTrashedIn(folderState, kind, resource.id))
+  const trashedAll = allRaw.filter((resource) => isTrashedIn(folderState, kind, resource.id))
+  const starredCount = activeAll.filter((resource) => isStarredIn(folderState, kind, resource.id)).length
   const shownExams = useMemo(
     () => filterExamCollection(exams, query),
     [exams, query],
@@ -75,19 +86,21 @@ export function ResourceCollectionPage({
     () => filterQuestionBankCollection(banks, query),
     [banks, query],
   )
-  const isExams = kind === 'exams'
-  const all = isExams ? exams : banks
   const folderOfResource = (id: string) => folderIn(folderState, kind, id)
   const resources = (isExams ? shownExams : shownBanks).filter((resource) => {
+    const trashed = isTrashedIn(folderState, kind, resource.id)
+    if (chosen === 'trash') return trashed
+    if (trashed) return false
     if (chosen === 'all') return true
+    if (chosen === 'starred') return isStarredIn(folderState, kind, resource.id)
     const place = folderOfResource(resource.id)
     return chosen === 'none' ? place === null : place === chosen
   })
-  /** Mennyi elem van a mappában — a most itt lévő elemekből számolva. */
+  /** Mennyi aktív elem van a mappában. */
   const countInFolder = (folderId: string) =>
-    all.filter((resource) => folderOfResource(resource.id) === folderId).length
+    activeAll.filter((resource) => folderOfResource(resource.id) === folderId).length
   /** Mappán kívüliek: akik egyik mappához sem tartoznak. */
-  const loose = all.filter((resource) => folderOfResource(resource.id) === null).length
+  const loose = activeAll.filter((resource) => folderOfResource(resource.id) === null).length
   const resourceName = isExams ? t('coll.exams') : t('coll.banks')
   const create = isExams ? onNewExam : onNewBank
 
@@ -127,7 +140,16 @@ export function ResourceCollectionPage({
               onClick={() => setChosen('all')}
             >
               {t('folder.all')}
-              <span>{all.length}</span>
+              <span>{activeAll.length}</span>
+            </button>
+            <button
+              type="button"
+              className="folder-chip"
+              data-on={chosen === 'starred' ? 'yes' : undefined}
+              onClick={() => setChosen('starred')}
+            >
+              {t('star.tab')}
+              <span>{starredCount}</span>
             </button>
             {folders.map((folder) => (
               <div className="folder-row" key={folder.id}>
@@ -185,6 +207,15 @@ export function ResourceCollectionPage({
               {t('folder.none')}
               <span>{loose}</span>
             </button>
+            <button
+              type="button"
+              className="folder-chip folder-chip--trash"
+              data-on={chosen === 'trash' ? 'yes' : undefined}
+              onClick={() => setChosen('trash')}
+            >
+              {t('trash.tab')}
+              <span>{trashedAll.length}</span>
+            </button>
           </nav>
           {creating ? (
             <form
@@ -236,12 +267,24 @@ export function ResourceCollectionPage({
               {countOf(resources.length, isExams ? 'exam' : 'bank')}
             </p>
           </div>
+          {chosen === 'trash' && trashedAll.length > 0 && (
+            <p className="collection-trash-note">{t('trash.retentionNote')}</p>
+          )}
           {resources.length === 0 ? (
             <section aria-label={t('coll.results', { name: resourceName })}>
               {query ? (
                 <div className="home-empty">
                   <h2>{t('coll.noMatch', { name: resourceName, query: query.trim() })}</h2>
                   <p>{t('coll.tryAnother')}</p>
+                </div>
+              ) : chosen === 'trash' ? (
+                <div className="home-empty">
+                  <h2>{t('trash.empty')}</h2>
+                  <p>{t('trash.retentionNote')}</p>
+                </div>
+              ) : chosen === 'starred' ? (
+                <div className="home-empty">
+                  <h2>{t('star.empty')}</h2>
                 </div>
               ) : selected ? (
                 <div className="home-empty">
@@ -271,6 +314,11 @@ export function ResourceCollectionPage({
                     folders={folders}
                     folderId={folderOfResource(resource.id)}
                     onPlaceInFolder={place}
+                    starred={isStarredIn(folderState, 'exams', resource.id)}
+                    onToggleStar={(id) => toggleStar('exams', id)}
+                    trashedAt={trashedAtIn(folderState, 'exams', resource.id)}
+                    onMoveToTrash={(id) => moveToTrash('exams', id)}
+                    onRestore={(id) => restoreFromTrash('exams', id)}
                   />
                 ) : (
                   <QuestionBankCard
@@ -283,6 +331,11 @@ export function ResourceCollectionPage({
                     folders={folders}
                     folderId={folderOfResource(resource.id)}
                     onPlaceInFolder={place}
+                    starred={isStarredIn(folderState, 'question-banks', resource.id)}
+                    onToggleStar={(id) => toggleStar('question-banks', id)}
+                    trashedAt={trashedAtIn(folderState, 'question-banks', resource.id)}
+                    onMoveToTrash={(id) => moveToTrash('question-banks', id)}
+                    onRestore={(id) => restoreFromTrash('question-banks', id)}
                   />
                 ),
               )}

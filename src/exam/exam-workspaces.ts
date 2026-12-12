@@ -17,6 +17,8 @@ import {
   MEDIA_ASSET_STORE,
   STORAGE_NAME,
   STORAGE_VERSION,
+  releasedOnVersionChange,
+  waitWhileBlocked,
 } from '../storage/storage-schema'
 import { t } from '../i18n/index'
 
@@ -105,7 +107,7 @@ function complete(transaction: IDBTransaction): Promise<void> {
 }
 function openRegistry(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(STORAGE_NAME, STORAGE_VERSION)
+    const request = waitWhileBlocked(indexedDB.open(STORAGE_NAME, STORAGE_VERSION))
     request.onupgradeneeded = () => {
       const database = request.result
       if (!database.objectStoreNames.contains(EXAM_STORE)) database.createObjectStore(EXAM_STORE, { keyPath: 'id' })
@@ -116,7 +118,7 @@ function openRegistry(): Promise<IDBDatabase> {
       if (!database.objectStoreNames.contains(EDITOR_WORKSPACE_STORE)) database.createObjectStore(EDITOR_WORKSPACE_STORE, { keyPath: 'key' })
       if (!database.objectStoreNames.contains(MEDIA_ASSET_STORE)) database.createObjectStore(MEDIA_ASSET_STORE, { keyPath: 'hash' })
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => resolve(releasedOnVersionChange(request.result))
     request.onerror = () => reject(request.error)
   })
 }

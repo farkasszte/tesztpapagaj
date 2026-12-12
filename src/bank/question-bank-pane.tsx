@@ -28,9 +28,9 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDownAZ, Check, CircleMinus, Pencil, Plus, Search, Upload } from 'lucide-react'
+import { ArrowDownAZ, Check, CircleMinus, Ellipsis, Pencil, Plus, Search, Upload } from 'lucide-react'
 import { DifficultyBadge, TopicBadge } from '../editor/badges'
-import type { MenuPoint } from '../context-menu'
+import { ContextMenu, type MenuItem, type MenuPoint } from '../context-menu'
 import { QuestionBankOutline } from './question-bank-outline'
 import { QuestionReading } from '../editor/question-reading'
 import { readingOfQuestion } from '../editor/question-reading-content'
@@ -220,7 +220,7 @@ export function QuestionBankPane({
   bank,
   layout = 'rows',
   heading,
-  extraActions,
+  moreItems = [],
   workingCopyIds,
   filter,
   onFilterChange,
@@ -248,9 +248,8 @@ export function QuestionBankPane({
    *  pane this is; the Question Bank page hands in its own editable name,
    *  which is already the page's title and leaves no room for a second one. */
   heading?: ReactNode
-  /** Actions belonging to the surface the pane is mounted on rather than to
-   *  the bank, laid out ahead of the bank's own. */
-  extraActions?: ReactNode
+  /** A felület saját menüpontjai a bank oldal További műveletek menüjében, az Exportálás előtt. */
+  moreItems?: readonly MenuItem[]
   /** Which bank records the Working Copy currently references. */
   workingCopyIds: ReadonlySet<string>
   filter: QuestionBankFilter
@@ -290,6 +289,7 @@ export function QuestionBankPane({
   // meg, melyik kérdés megy rosszul az osztálynál. Név nem kerül bele, és ha
   // még nincs adat, a jelzés el sem jelenik.
   const questionStats = useQuestionStats()
+  const [moreMenu, setMoreMenu] = useState<MenuPoint | null>(null)
   const [scrolled, setScrolled] = useState(false)
   const copying = useQuestionCopy()
   const questions = browseQuestionBank(bank, filter)
@@ -772,10 +772,9 @@ export function QuestionBankPane({
         <header className="question-bank-header">
           {heading ?? <h2>{t('bank.title')}</h2>}
           <div className="question-bank-header-actions">
-            {extraActions}
-            {onExport && <button
+            {layout !== 'page' && onExport && <button
               type="button"
-              className={layout === 'page' ? 'secondary-button' : 'toolbar-icon-button'}
+              className="toolbar-icon-button"
               aria-label={t('bank.export')}
               title={t('bank.export')}
               aria-haspopup="dialog"
@@ -784,7 +783,6 @@ export function QuestionBankPane({
               onClick={onExport}
             >
               <Upload aria-hidden="true" />
-              {layout === 'page' && t('bank.exportAction')}
             </button>}
             {onCreate && <button
               type="button"
@@ -802,6 +800,37 @@ export function QuestionBankPane({
               {layout === 'page' && <Plus aria-hidden="true" />}
               {layout === 'page' ? t('bank.newQuestion') : t('coll.new')}
             </button>}
+            {layout === 'page' && (moreItems.length > 0 || onExport) && <button
+              type="button"
+              className="toolbar-icon-button question-bank-more-button"
+              aria-label={t('common.moreActions')}
+              title={t('common.moreActions')}
+              aria-haspopup="menu"
+              aria-expanded={moreMenu !== null}
+              aria-describedby={onExport && bank.questions.length === 0 ? 'empty-bank-export-help' : onExport && exportBlocked ? 'editing-bank-export-help' : undefined}
+              onClick={(event) => {
+                const bounds = event.currentTarget.getBoundingClientRect()
+                setMoreMenu((current) => (current ? null : { x: bounds.right, y: bounds.bottom + 4 }))
+              }}
+            >
+              <Ellipsis aria-hidden="true" />
+            </button>}
+            {moreMenu && <ContextMenu
+              point={moreMenu}
+              side="left"
+              ariaLabel={t('common.moreActions')}
+              items={[
+                ...moreItems,
+                ...(onExport ? [{
+                  kind: 'action' as const,
+                  label: t('bank.exportAction'),
+                  icon: <Upload />,
+                  disabled: bank.questions.length === 0 || exportBlocked,
+                  onSelect: onExport,
+                }] : []),
+              ]}
+              onClose={() => setMoreMenu(null)}
+            />}
             {onExport && bank.questions.length === 0 && <span id="empty-bank-export-help" className="sr-only">{t('ui.needOneQuestion')}</span>}
             {onExport && exportBlocked && <span id="editing-bank-export-help" className="sr-only">{t('ui.finishEditFirst')}</span>}
           </div>

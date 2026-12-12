@@ -17,6 +17,8 @@ import {
   Trash2,
   PictureInPicture2,
   Pencil,
+  RotateCcw,
+  Star,
 } from 'lucide-react'
 import type { RecentExam } from './exam/exam-workspaces'
 import type { PersistentStorageStatus } from './storage/durable-storage'
@@ -43,6 +45,13 @@ import {
   createFolder,
   renameFolder,
   removeFolder,
+  isStarredIn,
+  isTrashedIn,
+  trashedAtIn,
+  toggleStar,
+  moveToTrash,
+  restoreFromTrash,
+  daysRemainingInTrash,
   type Folder,
   type FolderKind,
 } from './bank/folders'
@@ -66,7 +75,7 @@ function relativeTime(prefix: string, iso: string) {
   return say('card.daysAgo', days)
 }
 
-type FilterTab = 'all' | 'exams' | 'banks'
+type FilterTab = 'all' | 'exams' | 'banks' | 'starred' | 'trash'
 type SortColumn = 'name' | 'type' | 'questions' | 'date'
 type SortDir = 'asc' | 'desc'
 
@@ -79,6 +88,8 @@ type TableItem =
       date: string
       unsaved: boolean
       folderId: string | null
+      starred: boolean
+      trashedAt: number | null
       raw: RecentExam
     }
   | {
@@ -90,6 +101,8 @@ type TableItem =
       topics: string[]
       student: boolean
       folderId: string | null
+      starred: boolean
+      trashedAt: number | null
       raw: QuestionBankCollectionItem
     }
 
@@ -224,6 +237,8 @@ export function HomePage({
       date: exam.lastOpenedAt,
       unsaved: exam.unsaved,
       folderId: folderIn(folderState, 'exams', exam.id),
+      starred: isStarredIn(folderState, 'exams', exam.id),
+      trashedAt: trashedAtIn(folderState, 'exams', exam.id),
       raw: exam,
     }))
 
@@ -236,11 +251,19 @@ export function HomePage({
       topics: bank.topics || [],
       student: bank.student === true,
       folderId: folderIn(folderState, 'question-banks', bank.id),
+      starred: isStarredIn(folderState, 'question-banks', bank.id),
+      trashedAt: trashedAtIn(folderState, 'question-banks', bank.id),
       raw: bank,
     }))
 
     return [...examItems, ...bankItems]
   }, [exams, banks, folderState, tHook])
+
+  const activeItems = useMemo(() => allItems.filter((item) => item.trashedAt === null), [allItems])
+  const trashedItems = useMemo(() => allItems.filter((item) => item.trashedAt !== null), [allItems])
+  const activeExams = useMemo(() => exams.filter((e) => !isTrashedIn(folderState, 'exams', e.id)), [exams, folderState])
+  const activeBanks = useMemo(() => banks.filter((b) => !isTrashedIn(folderState, 'question-banks', b.id)), [banks, folderState])
+  const starredCount = useMemo(() => activeItems.filter((item) => item.starred).length, [activeItems])
 
   const selectedItems = useMemo(() => {
     return allItems.filter((item) => selectedKeys.has(`${item.kind}-${item.id}`))
@@ -269,14 +292,20 @@ export function HomePage({
 
   const filteredItems = useMemo(() => {
     return allItems.filter((item) => {
-      if (tab === 'exams' && item.kind !== 'exam') return false
-      if (tab === 'banks' && item.kind !== 'bank') return false
+      if (tab === 'trash') {
+        if (item.trashedAt === null) return false
+      } else {
+        if (item.trashedAt !== null) return false
+        if (tab === 'exams' && item.kind !== 'exam') return false
+        if (tab === 'banks' && item.kind !== 'bank') return false
+        if (tab === 'starred' && !item.starred) return false
 
-      if (folderFilter !== 'all') {
-        if (folderFilter === 'none') {
-          if (item.folderId !== null) return false
-        } else {
-          if (item.folderId !== folderFilter) return false
+        if (folderFilter !== 'all') {
+          if (folderFilter === 'none') {
+            if (item.folderId !== null) return false
+          } else {
+            if (item.folderId !== folderFilter) return false
+          }
         }
       }
 
@@ -355,6 +384,25 @@ export function HomePage({
       ],
     }
 
+    if (item.trashedAt !== null) {
+      return [
+        {
+          kind: 'action',
+          label: t('trash.restore'),
+          icon: <RotateCcw />,
+          onSelect: () => restoreFromTrash(itemKind, item.id),
+        },
+        { kind: 'separator' },
+        {
+          kind: 'action',
+          label: t('trash.deleteForever'),
+          icon: <Trash2 />,
+          destructive: true,
+          onSelect: () => (item.kind === 'exam' ? onDeleteExam(item.raw) : onDeleteBank(item.raw)),
+        },
+      ]
+    }
+
     if (item.kind === 'exam') {
       return [
         {
@@ -363,8 +411,20 @@ export function HomePage({
           icon: <FolderOpen />,
           onSelect: () => onOpen(item.id),
         },
+        {
+          kind: 'action',
+          label: t(item.starred ? 'star.unstar' : 'star.star'),
+          icon: <Star />,
+          onSelect: () => toggleStar(itemKind, item.id),
+        },
         folderSubmenu,
         { kind: 'separator' },
+        {
+          kind: 'action',
+          label: t('trash.moveTo'),
+          icon: <Trash2 />,
+          onSelect: () => moveToTrash(itemKind, item.id),
+        },
         {
           kind: 'action',
           label: t('common.delete'),
@@ -382,6 +442,12 @@ export function HomePage({
         label: t(student ? 'practice.open' : 'card.open'),
         icon: <FolderOpen />,
         onSelect: () => (student ? practiceHref(item.id) : onOpenBank(item.id)),
+      },
+      {
+        kind: 'action',
+        label: t(item.starred ? 'star.unstar' : 'star.star'),
+        icon: <Star />,
+        onSelect: () => toggleStar(itemKind, item.id),
       },
       folderSubmenu,
       ...(!student && popOver.supported
@@ -412,6 +478,12 @@ export function HomePage({
           ]
         : []),
       { kind: 'separator' },
+      {
+        kind: 'action',
+        label: t('trash.moveTo'),
+        icon: <Trash2 />,
+        onSelect: () => moveToTrash(itemKind, item.id),
+      },
       {
         kind: 'action',
         label: t('bank.deleteAction'),
@@ -562,7 +634,7 @@ export function HomePage({
   }
 
   const isEmpty = exams.length === 0 && banks.length === 0
-  const recentExams = homePreview(exams)
+  const recentExams = homePreview(activeExams)
 
   const importLink = (
     <button type="button" className="primary-button" onClick={onImport}>
@@ -613,7 +685,7 @@ export function HomePage({
           <div className="home-header">
             <div className="home-header-left">
               <div className="home-counts-summary">
-                {tHook('home.itemCount', { count: allItems.length })} · {exams.length} {tHook('home.exams').toLowerCase()} · {banks.length} {tHook('home.banks').toLowerCase()}
+                {tHook('home.itemCount', { count: activeItems.length })} · {activeExams.length} {tHook('home.exams').toLowerCase()} · {activeBanks.length} {tHook('home.banks').toLowerCase()}
               </div>
             </div>
             <div className="home-header-actions">
@@ -682,7 +754,17 @@ export function HomePage({
                   >
                     {recentExams.map((exam) => (
                       <div role="listitem" key={exam.id}>
-                        <ExamCard exam={exam} onOpen={onOpen} onDelete={onDeleteExam} folders={examFolders} folderId={folderIn(folderState, 'exams', exam.id)} onPlaceInFolder={(id, fid) => placeInFolder('exams', id, fid)} />
+                        <ExamCard
+                          exam={exam}
+                          onOpen={onOpen}
+                          onDelete={onDeleteExam}
+                          folders={examFolders}
+                          folderId={folderIn(folderState, 'exams', exam.id)}
+                          onPlaceInFolder={(id, fid) => placeInFolder('exams', id, fid)}
+                          starred={isStarredIn(folderState, 'exams', exam.id)}
+                          onToggleStar={(id) => toggleStar('exams', id)}
+                          onMoveToTrash={(id) => moveToTrash('exams', id)}
+                        />
                       </div>
                     ))}
                     <div role="presentation">
@@ -697,17 +779,17 @@ export function HomePage({
                   <h2 id="question-banks-heading" className="shelf-label">
                     {tHook('home.questionBanks')}
                   </h2>
-                  {banks.length === 0 && (
+                  {activeBanks.length === 0 && (
                     <button type="button" className="link-button shelf-new" onClick={onNewBank}>
                       {tHook('home.newBank')}
                     </button>
                   )}
                 </div>
-                {banks.length === 0 ? (
+                {activeBanks.length === 0 ? (
                   <CreateFirstCard label={tHook('home.createFirstBank')} onClick={onNewBank} />
                 ) : (
                   <div className="collection-grid">
-                    {banks.map((bank) => (
+                    {activeBanks.map((bank) => (
                       <QuestionBankCard
                         key={bank.id}
                         bank={bank}
@@ -718,6 +800,9 @@ export function HomePage({
                         folders={bankFolders}
                         folderId={folderIn(folderState, 'question-banks', bank.id)}
                         onPlaceInFolder={(id, fid) => placeInFolder('question-banks', id, fid)}
+                        starred={isStarredIn(folderState, 'question-banks', bank.id)}
+                        onToggleStar={(id) => toggleStar('question-banks', id)}
+                        onMoveToTrash={(id) => moveToTrash('question-banks', id)}
                       />
                     ))}
                     <NewResourceCard label={tHook('home.newBank')} shape="card" onClick={onNewBank} />
@@ -747,7 +832,7 @@ export function HomePage({
                         onClick={() => setTab('all')}
                       >
                         <span>{tHook('home.all')}</span>
-                        <span className="home-tab-badge">{allItems.length}</span>
+                        <span className="home-tab-badge">{activeItems.length}</span>
                       </button>
                       <button
                         type="button"
@@ -758,7 +843,7 @@ export function HomePage({
                         onClick={() => setTab('exams')}
                       >
                         <span>{tHook('home.exams')}</span>
-                        <span className="home-tab-badge">{exams.length}</span>
+                        <span className="home-tab-badge">{activeExams.length}</span>
                       </button>
                       <button
                         type="button"
@@ -769,7 +854,29 @@ export function HomePage({
                         onClick={() => setTab('banks')}
                       >
                         <span>{tHook('home.banks')}</span>
-                        <span className="home-tab-badge">{banks.length}</span>
+                        <span className="home-tab-badge">{activeBanks.length}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'starred'}
+                        className="home-tab-btn"
+                        data-active={tab === 'starred'}
+                        onClick={() => setTab('starred')}
+                      >
+                        <span>{tHook('star.tab')}</span>
+                        <span className="home-tab-badge">{starredCount}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'trash'}
+                        className="home-tab-btn"
+                        data-active={tab === 'trash'}
+                        onClick={() => setTab('trash')}
+                      >
+                        <span>{tHook('trash.tab')}</span>
+                        <span className="home-tab-badge">{trashedItems.length}</span>
                       </button>
                     </div>
 
@@ -841,12 +948,28 @@ export function HomePage({
                     </div>
                   </div>
 
+                  {tab === 'trash' && trashedItems.length > 0 && (
+                    <p className="collection-trash-note" style={{ margin: '10px 16px 0' }}>{tHook('trash.retentionNote')}</p>
+                  )}
+
                   {sortedItems.length === 0 ? (
                     <div className="home-empty-search">
-                      <h3>{tHook('home.noMatches', { query })}</h3>
-                      <button type="button" className="link-button" onClick={() => { setQuery(''); setTab('all'); }}>
-                        {tHook('home.clearSearch')}
-                      </button>
+                      <h3>
+                        {query
+                          ? tHook('home.noMatches', { query })
+                          : tab === 'trash'
+                          ? tHook('trash.empty')
+                          : tab === 'starred'
+                          ? tHook('star.empty')
+                          : tHook('home.noMatches', { query })}
+                      </h3>
+                      {query ? (
+                        <button type="button" className="link-button" onClick={() => { setQuery(''); setTab('all'); }}>
+                          {tHook('home.clearSearch')}
+                        </button>
+                      ) : tab === 'trash' ? (
+                        <p>{tHook('trash.retentionNote')}</p>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="home-table-scroll">
@@ -983,6 +1106,21 @@ export function HomePage({
                                   </div>
                                   <div className="home-item-text">
                                     <div className="home-item-title-row">
+                                      {item.trashedAt === null && (
+                                        <button
+                                          type="button"
+                                          className="home-star-btn"
+                                          data-starred={item.starred ? 'true' : undefined}
+                                          aria-label={tHook(item.starred ? 'star.unstar' : 'star.star')}
+                                          aria-pressed={item.starred}
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            toggleStar(item.kind === 'exam' ? 'exams' : 'question-banks', item.id)
+                                          }}
+                                        >
+                                          <Star aria-hidden="true" fill={item.starred ? 'currentColor' : 'none'} style={{ width: 15, height: 15 }} />
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         className="home-item-title-btn"
@@ -1010,6 +1148,14 @@ export function HomePage({
                                           <span>{tHook('home.unsaved')}</span>
                                         </span>
                                       )}
+                                      {item.trashedAt !== null && (() => {
+                                        const days = daysRemainingInTrash(item.trashedAt)
+                                        return (
+                                          <span className="trash-days-badge">
+                                            {days === 1 ? tHook('trash.dayLeft') : tHook('trash.daysLeft', { count: days })}
+                                          </span>
+                                        )
+                                      })()}
                                       {item.folderId && (() => {
                                         const f = folderState.folders.find((entry) => entry.id === item.folderId)
                                         return f ? (
@@ -1122,17 +1268,48 @@ export function HomePage({
                         {tHook('home.selectedCount', { count: selectedItems.length })}
                       </span>
                       <div className="home-bulk-buttons">
-                        <button
-                          type="button"
-                          className="home-bulk-btn home-bulk-btn--folder"
-                          onClick={(e) => {
-                            const bounds = e.currentTarget.getBoundingClientRect()
-                            setBulkMenuPoint({ x: bounds.left, y: bounds.top - 6 })
-                          }}
-                        >
-                          <FolderOpen aria-hidden="true" style={{ width: 14, height: 14, marginRight: 6 }} />
-                          {tHook('home.bulkMove')}
-                        </button>
+                        {tab === 'trash' ? (
+                          <button
+                            type="button"
+                            className="home-bulk-btn home-bulk-btn--folder"
+                            onClick={() => {
+                              for (const item of selectedItems) {
+                                restoreFromTrash(item.kind === 'exam' ? 'exams' : 'question-banks', item.id)
+                              }
+                              setSelectedKeys(new Set())
+                            }}
+                          >
+                            <RotateCcw aria-hidden="true" style={{ width: 14, height: 14, marginRight: 6 }} />
+                            {tHook('trash.restore')}
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="home-bulk-btn home-bulk-btn--folder"
+                              onClick={(e) => {
+                                const bounds = e.currentTarget.getBoundingClientRect()
+                                setBulkMenuPoint({ x: bounds.left, y: bounds.top - 6 })
+                              }}
+                            >
+                              <FolderOpen aria-hidden="true" style={{ width: 14, height: 14, marginRight: 6 }} />
+                              {tHook('home.bulkMove')}
+                            </button>
+                            <button
+                              type="button"
+                              className="home-bulk-btn home-bulk-btn--folder"
+                              onClick={() => {
+                                for (const item of selectedItems) {
+                                  moveToTrash(item.kind === 'exam' ? 'exams' : 'question-banks', item.id)
+                                }
+                                setSelectedKeys(new Set())
+                              }}
+                            >
+                              <Trash2 aria-hidden="true" style={{ width: 14, height: 14, marginRight: 6 }} />
+                              {tHook('trash.moveTo')}
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           className="home-bulk-btn home-bulk-btn--delete"
@@ -1143,7 +1320,7 @@ export function HomePage({
                           }}
                         >
                           <Trash2 aria-hidden="true" style={{ width: 14, height: 14, marginRight: 6 }} />
-                          {tHook('home.bulkDelete')}
+                          {tHook(tab === 'trash' ? 'trash.deleteForever' : 'home.bulkDelete')}
                         </button>
                         <button
                           type="button"

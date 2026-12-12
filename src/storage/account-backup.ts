@@ -346,7 +346,8 @@ function deleteDatabase(name: string): Promise<void> {
     const request = indexedDB.deleteDatabase(name)
     request.onsuccess = () => resolve()
     request.onerror = () => reject(request.error)
-    request.onblocked = () => reject(new Error(t('errors.storageBusy', { name })))
+    // Másik fül nyitva tartja: megvárjuk, amíg elengedi (minden kapcsolat bezárul).
+    request.onblocked = () => console.warn(`${name} is open in another tab; waiting for it to close.`)
   })
 }
 

@@ -17,6 +17,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   dropIntent,
   landsOnRelease,
+  outlineDropIntent,
+  removeIntent,
   type DragSource,
   type DropBox,
   type DropCandidate,
@@ -25,6 +27,7 @@ import {
   type EmptySection,
 } from './workspace-drag'
 import type { QuestionType } from '../exam/exam'
+import { t } from '../i18n/index'
 
 /** What a pane hands over when a gesture passes its movement threshold. */
 export type DragGesture = {
@@ -64,6 +67,34 @@ const QUESTION_PIECE_SELECTOR = '.exam-question[data-question-id]'
 export const EMPTY_SECTION_SELECTOR = '[data-empty-section]'
 /** The new-Section target, while it is open beneath a Section. */
 export const NEW_SECTION_SELECTOR = '[data-new-section-after]'
+export const REMOVE_ZONE_SELECTOR = '[data-remove-drop-zone]'
+export const OUTLINE_ZONE_SELECTOR = '[data-outline-drop-zone]'
+const OUTLINE_ROW_SELECTOR = '[data-outline-question-id]'
+const OUTLINE_EMPTY_SECTION_SELECTOR = '[data-outline-empty-section]'
+
+function outlineFieldOf(zone: Element): Omit<DropField, 'openNewSection'> {
+  const candidates: DropCandidate[] = [
+    ...zone.querySelectorAll<HTMLElement>(OUTLINE_ROW_SELECTOR),
+  ].flatMap((row) => {
+    const { outlineQuestionId: questionId, sectionId, questionType } = row.dataset
+    if (!questionId || !sectionId || !questionType) return []
+    const bounds = row.getBoundingClientRect()
+    return [{
+      questionId,
+      sectionId,
+      type: questionType as QuestionType,
+      before: { y: bounds.top, left: bounds.left, right: bounds.right },
+      after: { y: bounds.bottom, left: bounds.left, right: bounds.right },
+    }]
+  })
+  const emptySections: EmptySection[] = [
+    ...zone.querySelectorAll<HTMLElement>(OUTLINE_EMPTY_SECTION_SELECTOR),
+  ].flatMap((element) => {
+    const sectionId = element.dataset.outlineEmptySection
+    return sectionId ? [{ sectionId, box: boxOf(element.getBoundingClientRect()) }] : []
+  })
+  return { candidates, emptySections }
+}
 
 function boxOf(bounds: DOMRect): DropBox {
   return { top: bounds.top, bottom: bounds.bottom, left: bounds.left, right: bounds.right }
@@ -190,7 +221,8 @@ function sameIntent(a: DropIntent | null, b: DropIntent | null): boolean {
  *  would change nothing says nothing: the cursor already says it. */
 function intentLabel(intent: DropIntent | null): string {
   if (!landsOnRelease(intent)) return ''
-  return intent!.kind === 'new-section' ? 'New section' : 'Insert'
+  if (intent!.kind === 'remove') return t('drag.remove')
+  return intent!.kind === 'new-section' ? t('drag.newSection') : t('drag.insert')
 }
 
 /** The intent as the root's `data-drag-intent` says it, for the cursor. */
@@ -308,7 +340,7 @@ export function useWorkspaceDrag(
       opening.current = null
     }
     const next: DropIntent | null =
-      wanted && wanted.opensBelow !== openedBelow.current
+      wanted && wanted.kind !== 'remove' && wanted.opensBelow !== openedBelow.current
         ? { ...wanted, opensBelow: openedBelow.current }
         : wanted
     intentRef.current = next
@@ -363,6 +395,18 @@ export function useWorkspaceDrag(
     (point: { x: number; y: number }) => {
       const current = sourceRef.current
       if (!current) return
+      const under = document.elementFromPoint(point.x, point.y)
+      if (under?.closest(REMOVE_ZONE_SELECTOR)) {
+        paint(removeIntent(current))
+        return
+      }
+      const outline = under?.closest(OUTLINE_ZONE_SELECTOR)
+      if (outline) {
+        paint(current.pane === 'exam-draft'
+          ? outlineDropIntent(current, outlineFieldOf(outline), point)
+          : null)
+        return
+      }
       const field = fieldAt(point)
       paint(
         dropIntent(
@@ -388,7 +432,10 @@ export function useWorkspaceDrag(
     autoscrollFrame.current = null
     const point = pointer.current
     if (!point || !sourceRef.current) return
-    const scroller = examScroller()
+    const over = document.elementFromPoint(point.x, point.y)
+    const scroller = over?.closest(`${OUTLINE_ZONE_SELECTOR}, ${REMOVE_ZONE_SELECTOR}`)
+      ? null
+      : examScroller()
     if (scroller) {
       const step = autoscrollStep(point.y, scroller.top, scroller.bottom)
       const before = scroller.element.scrollTop

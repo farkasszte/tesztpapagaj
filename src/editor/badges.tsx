@@ -17,11 +17,17 @@ const DIFFICULTY_ICONS: Record<Difficulty, ReactNode> = {
   hard: <SignalHigh />,
 }
 
-export function DifficultyBadge({ difficulty }: { difficulty: Difficulty }) {
+export function DifficultyBadge({ difficulty, iconOnly = false }: { difficulty: Difficulty; iconOnly?: boolean }) {
   return (
-    <span className="badge badge-difficulty" data-difficulty={difficulty}>
+    <span
+      className="badge badge-difficulty"
+      data-difficulty={difficulty}
+      data-icon-only={iconOnly ? 'true' : undefined}
+      title={iconOnly ? DIFFICULTY_LABELS[difficulty] : undefined}
+      aria-label={iconOnly ? DIFFICULTY_LABELS[difficulty] : undefined}
+    >
       {DIFFICULTY_ICONS[difficulty]}
-      {DIFFICULTY_LABELS[difficulty]}
+      {!iconOnly && DIFFICULTY_LABELS[difficulty]}
     </span>
   )
 }

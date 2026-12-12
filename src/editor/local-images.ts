@@ -3,6 +3,8 @@ import {
   MEDIA_ASSET_STORE,
   STORAGE_NAME,
   STORAGE_VERSION,
+  releasedOnVersionChange,
+  waitWhileBlocked,
 } from '../storage/storage-schema'
 import { pendingImageOf, type ProseMirrorJSON } from './question-doc'
 import { t } from '../i18n/index'
@@ -36,15 +38,14 @@ async function openMediaDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     // Media is global: a canonical Question can be used by several Exams and
     // immutable Export Records must survive deletion of their current source.
-    const request = indexedDB.open(STORAGE_NAME, STORAGE_VERSION)
+    const request = waitWhileBlocked(indexedDB.open(STORAGE_NAME, STORAGE_VERSION))
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(MEDIA_ASSET_STORE)) {
         request.result.createObjectStore(MEDIA_ASSET_STORE, { keyPath: 'hash' })
       }
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => resolve(releasedOnVersionChange(request.result))
     request.onerror = () => reject(request.error ?? new Error(t('errors.mediaStoreOpen')))
-    request.onblocked = () => reject(new Error(t('errors.mediaStoreOpen')))
   })
 }
 
@@ -189,8 +190,9 @@ export async function collectUnusedMediaAssets(): Promise<string[]> {
     const name = info.name
     if (!name?.startsWith(STORAGE_NAME)) continue
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name, STORAGE_VERSION)
-      request.onsuccess = () => resolve(request.result)
+      const request = indexedDB.open(name)
+      request.onupgradeneeded = () => request.transaction?.abort()
+      request.onsuccess = () => resolve(releasedOnVersionChange(request.result))
       request.onerror = () => reject(request.error)
     })
     try {

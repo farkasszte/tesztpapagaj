@@ -7,10 +7,13 @@ import {
   FolderOpen,
   PictureInPicture2,
   Plus,
+  RotateCcw,
+  Star,
   Trash2,
   TriangleAlert,
   Upload,
 } from 'lucide-react'
+import { daysRemainingInTrash } from './folders'
 import { usePopOver } from '../editor/pop-over-context'
 import { navigate } from '../use-route'
 import type { RecentExam } from '../exam/exam-workspaces'
@@ -195,6 +198,11 @@ export function ExamCard({
   folders = [],
   folderId = null,
   onPlaceInFolder,
+  starred = false,
+  onToggleStar,
+  trashedAt = null,
+  onMoveToTrash,
+  onRestore,
 }: {
   exam: RecentExam
   onOpen: (id: string) => void
@@ -202,14 +210,41 @@ export function ExamCard({
   folders?: readonly { id: string; name: string }[]
   folderId?: string | null
   onPlaceInFolder?: (id: string, folderId: string | null) => void
+  starred?: boolean
+  onToggleStar?: (id: string) => void
+  trashedAt?: number | null
+  onMoveToTrash?: (id: string) => void
+  onRestore?: (id: string) => void
 }) {
   // Like a Question Bank card, acting on the Exam lives behind one mark, here
   // beside its caption: a button cannot nest inside the button that opens it.
   const [menu, setMenu] = useState<MenuPoint | null>(null)
   const card = <ExamCardButton exam={exam} onOpen={onOpen} />
-  if (!onDelete && !onPlaceInFolder) return card
-  const items: MenuItem[] = [
+  const inTrash = trashedAt !== null
+  if (!inTrash && !onDelete && !onPlaceInFolder && !onToggleStar && !onMoveToTrash) return card
+  const items: MenuItem[] = inTrash ? [
+    ...(onRestore
+      ? [{ kind: 'action' as const, label: t('trash.restore'), icon: <RotateCcw />, onSelect: () => onRestore(exam.id) }]
+      : []),
+    ...(onDelete
+      ? [{
+          kind: 'action' as const,
+          label: t('trash.deleteForever'),
+          icon: <Trash2 />,
+          destructive: true,
+          onSelect: () => onDelete(exam),
+        }]
+      : []),
+  ] : [
     { kind: 'action', label: t('card.open'), icon: <FolderOpen />, onSelect: () => onOpen(exam.id) },
+    ...(onToggleStar
+      ? [{
+          kind: 'action' as const,
+          label: t(starred ? 'star.unstar' : 'star.star'),
+          icon: <Star />,
+          onSelect: () => onToggleStar(exam.id),
+        }]
+      : []),
     ...(onPlaceInFolder
       ? [
           { kind: 'separator' } as const,
@@ -227,22 +262,46 @@ export function ExamCard({
           })),
         ]
       : []),
+    ...(onMoveToTrash || onDelete ? [{ kind: 'separator' } as const] : []),
+    ...(onMoveToTrash
+      ? [{
+          kind: 'action' as const,
+          label: t('trash.moveTo'),
+          icon: <Trash2 />,
+          onSelect: () => onMoveToTrash(exam.id),
+        }]
+      : []),
     ...(onDelete
-      ? [
-          { kind: 'separator' } as const,
-          {
-            kind: 'action' as const,
-            label: t('common.delete'),
-            icon: <Trash2 />,
-            destructive: true,
-            onSelect: () => onDelete(exam),
-          },
-        ]
+      ? [{
+          kind: 'action' as const,
+          label: t('common.delete'),
+          icon: <Trash2 />,
+          destructive: true,
+          onSelect: () => onDelete(exam),
+        }]
       : []),
   ]
+  const daysLeft = trashedAt !== null ? daysRemainingInTrash(trashedAt) : null
   return (
-    <div className="exam-card-frame">
+    <div className="exam-card-frame" data-trashed={inTrash ? 'true' : undefined}>
       {card}
+      {daysLeft !== null && (
+        <span className="trash-days-badge">
+          {daysLeft === 1 ? t('trash.dayLeft') : t('trash.daysLeft', { count: daysLeft })}
+        </span>
+      )}
+      {!inTrash && onToggleStar && (
+        <button
+          type="button"
+          className="card-star-button exam-card-star"
+          aria-label={t(starred ? 'star.unstar' : 'star.star')}
+          aria-pressed={starred}
+          data-starred={starred ? 'true' : undefined}
+          onClick={() => onToggleStar(exam.id)}
+        >
+          <Star aria-hidden="true" fill={starred ? 'currentColor' : 'none'} />
+        </button>
+      )}
       <button
         type="button"
         className="bank-card-menu exam-card-menu"
@@ -341,6 +400,11 @@ export function QuestionBankCard({
   folders = [],
   folderId = null,
   onPlaceInFolder,
+  starred = false,
+  onToggleStar,
+  trashedAt = null,
+  onMoveToTrash,
+  onRestore,
 }: {
   bank: QuestionBankCollectionItem
   onOpen: (id: string) => void
@@ -351,23 +415,50 @@ export function QuestionBankCard({
   folders?: readonly { id: string; name: string }[]
   folderId?: string | null
   onPlaceInFolder?: (id: string, folderId: string | null) => void
+  starred?: boolean
+  onToggleStar?: (id: string) => void
+  trashedAt?: number | null
+  onMoveToTrash?: (id: string) => void
+  onRestore?: (id: string) => void
 }) {
   // Acting on the bank lives behind one mark rather than being bolted to the
   // tile — the card's own job is to be the way in, and a full-width red bar on
   // every tile in a grid says "delete" far louder than a grid should.
   const [menu, setMenu] = useState<MenuPoint | null>(null)
   const popOver = usePopOver()
+  const inTrash = trashedAt !== null
   // Tanulói példány: nem szerkeszthető — a kártya a gyakorlóba visz, és a
   // menüben nincs szerkesztés, másolat és kép-melléknézet.
   const student = bank.student === true
   const practiceHref = () => navigate(`/gyakorlas?bank=${encodeURIComponent(bank.id)}`)
-  const items: MenuItem[] = [
+  const items: MenuItem[] = inTrash ? [
+    ...(onRestore
+      ? [{ kind: 'action' as const, label: t('trash.restore'), icon: <RotateCcw />, onSelect: () => onRestore(bank.id) }]
+      : []),
+    ...(onDelete
+      ? [{
+          kind: 'action' as const,
+          label: t('trash.deleteForever'),
+          icon: <Trash2 />,
+          destructive: true,
+          onSelect: () => onDelete(bank),
+        }]
+      : []),
+  ] : [
     {
       kind: 'action',
       label: t(student ? 'practice.open' : 'card.open'),
       icon: <FolderOpen />,
       onSelect: () => (student ? practiceHref() : onOpen(bank.id)),
     },
+    ...(onToggleStar
+      ? [{
+          kind: 'action' as const,
+          label: t(starred ? 'star.unstar' : 'star.star'),
+          icon: <Star />,
+          onSelect: () => onToggleStar(bank.id),
+        }]
+      : []),
     ...(!student && popOver.supported
       ? [{ kind: 'action' as const, label: t('bank.popOver'), icon: <PictureInPicture2 />, onSelect: () => popOver.open(bank.id) }]
       : []),
@@ -411,21 +502,28 @@ export function QuestionBankCard({
           })),
         ]
       : []),
+    ...(onMoveToTrash || onDelete ? [{ kind: 'separator' } as const] : []),
+    ...(onMoveToTrash
+      ? [{
+          kind: 'action' as const,
+          label: t('trash.moveTo'),
+          icon: <Trash2 />,
+          onSelect: () => onMoveToTrash(bank.id),
+        }]
+      : []),
     ...(onDelete
-      ? [
-          { kind: 'separator' } as const,
-          {
-            kind: 'action' as const,
-            label: t('bank.deleteAction'),
-            icon: <Trash2 />,
-            destructive: true,
-            onSelect: () => onDelete(bank),
-          },
-        ]
+      ? [{
+          kind: 'action' as const,
+          label: t('bank.deleteAction'),
+          icon: <Trash2 />,
+          destructive: true,
+          onSelect: () => onDelete(bank),
+        }]
       : []),
   ]
+  const daysLeft = trashedAt !== null ? daysRemainingInTrash(trashedAt) : null
   return (
-    <article className="resource-card question-bank-card">
+    <article className="resource-card question-bank-card" data-trashed={inTrash ? 'true' : undefined}>
       <button
         type="button"
         className="resource-card-main"
@@ -461,7 +559,24 @@ export function QuestionBankCard({
         <time dateTime={bank.lastUpdatedAt}>
           {relativeTime(t('card.updatedPrefix'), bank.lastUpdatedAt)}
         </time>
+        {daysLeft !== null && (
+          <p className="trash-days-badge">
+            {daysLeft === 1 ? t('trash.dayLeft') : t('trash.daysLeft', { count: daysLeft })}
+          </p>
+        )}
       </button>
+      {!inTrash && onToggleStar && (
+        <button
+          type="button"
+          className="card-star-button"
+          aria-label={t(starred ? 'star.unstar' : 'star.star')}
+          aria-pressed={starred}
+          data-starred={starred ? 'true' : undefined}
+          onClick={() => onToggleStar(bank.id)}
+        >
+          <Star aria-hidden="true" fill={starred ? 'currentColor' : 'none'} />
+        </button>
+      )}
       <button
         type="button"
         className="bank-card-menu"

@@ -12,8 +12,10 @@ import { type ExamDeletionSummary } from './exam/exam-deletion'
 import { type QuestionBankResource, type QuestionBankWorkspaceService } from './bank/question-bank-workspaces'
 import { useDriveAutoBackup } from './use-drive-autobackup'
 import { persistentStorageStatus, type PersistentStorageStatus } from './storage/durable-storage'
+import { onUpgradeBlocked } from './storage/storage-schema'
 import { BankFileDropTarget } from './bank/bank-file-drop'
 import { questionBankCollection, type QuestionBankCollectionItem } from './bank/resource-collections'
+import { clearResourceMetadata, expiredTrashEntries, folderState } from './bank/folders'
 import { countOf, t } from './i18n/index'
 import { BankDeletionConfirmation, ExamDeletionConfirmation } from './confirmations'
 
@@ -84,6 +86,8 @@ export default function App({
   const [importWaitingId, setImportWaitingId] = useState<string | null>(null)
   /** Bumped whenever an import may have finished, for the Imports pages. */
   const [importRevision, setImportRevision] = useState(0)
+  const [upgradeBlocked, setUpgradeBlocked] = useState(false)
+  useEffect(() => onUpgradeBlocked(setUpgradeBlocked), [])
   const openImport = useCallback((file?: File | null, targetBankId?: string | null, waitingImportId?: string | null) => {
     setDroppedBankFile(file ?? null)
     setImportTargetBankId(targetBankId ?? null)
@@ -210,6 +214,7 @@ export default function App({
       const bank = await bankWorkspaces.read(deletingBank.bank.id)
       if (!bank) throw new Error(t('errors.bankUnavailable'))
       await bankWorkspaces.permanentlyDeleteBank(bank.id, (ids) => workspaces.forceDeleteQuestions(ids))
+      clearResourceMetadata('question-banks', bank.id)
       setBankCollection((current) => current.filter(({ id }) => id !== bank.id))
       setExams(await workspaces.recent())
       setDeletingBank(null)
@@ -232,6 +237,7 @@ export default function App({
       // after, where it would find the Exam gone.
       if (open && editorStore) await editorStore.whenSettled().catch(() => undefined)
       await workspaces.deleteExam(examId)
+      clearResourceMetadata('exams', examId)
       // An Exam deleted from its own editor leaves it for Home.
       if (open) {
         window.location.assign('/')
@@ -247,13 +253,33 @@ export default function App({
   const bulkDelete = useCallback(async (items: { examIds: string[]; bankIds: string[] }) => {
     for (const examId of items.examIds) {
       await workspaces.deleteExam(examId)
+      clearResourceMetadata('exams', examId)
     }
     for (const bankId of items.bankIds) {
       await bankWorkspaces.permanentlyDeleteBank(bankId, (ids) => workspaces.forceDeleteQuestions(ids))
+      clearResourceMetadata('question-banks', bankId)
     }
     const [recent, recentBanks] = await Promise.all([workspaces.recent(), bankWorkspaces.recent()])
     setExams(recent)
     setBankCollection(await questionBankCollection(recentBanks, bankWorkspaces, workspaces))
+  }, [bankWorkspaces, workspaces])
+  useEffect(() => {
+    const expired = expiredTrashEntries(folderState())
+    if (expired.length === 0) return
+    let active = true
+    void (async () => {
+      for (const entry of expired) {
+        if (entry.kind === 'exams') await workspaces.deleteExam(entry.id)
+        else await bankWorkspaces.permanentlyDeleteBank(entry.id, (ids) => workspaces.forceDeleteQuestions(ids))
+        clearResourceMetadata(entry.kind, entry.id)
+      }
+      if (!active) return
+      const [recent, recentBanks] = await Promise.all([workspaces.recent(), bankWorkspaces.recent()])
+      if (!active) return
+      setExams(recent)
+      setBankCollection(await questionBankCollection(recentBanks, bankWorkspaces, workspaces))
+    })()
+    return () => { active = false }
   }, [bankWorkspaces, workspaces])
   const saveAs = useCallback(async () => {
     if (!editorStore) return
@@ -358,7 +384,14 @@ export default function App({
   )
   // Importing by drop is offered on every page, the editor included, so the
   // overlay and the dialog live outside the route switch below.
+  const upgradeBanner = upgradeBlocked ? (
+    <aside className="upgrade-blocked" role="status" aria-live="polite">
+      <strong>{t('storage.upgradeBlockedTitle')}</strong>
+      <p>{t('storage.upgradeBlockedHint')}</p>
+    </aside>
+  ) : null
   const globalChrome = <>
+    {upgradeBanner}
     <BankFileDropTarget onFile={dropping(openImport)} />
     {importDialog}
   </>

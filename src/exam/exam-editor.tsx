@@ -12,7 +12,8 @@ import { DEFAULT_EXPORT_CONFIGURATION, PicturesNeededError, prepareExport, prepa
 import { ExportDialog, ReExportDialog } from '../export/export-dialog'
 import { DEFAULT_VERSION_COUNT, maxVersionCount, NO_SHUFFLE, seededRandom } from '../export/export-versions'
 import { domMeasure, imageSourcesOfDocuments } from '../export/dom-measure'
-import { FileType2, FolderOpen, Heading, History, ListOrdered, Redo2, RefreshCw, Save, SaveAll, Trash2, Type as TypeIcon, Undo2 } from 'lucide-react'
+import { ArrowLeft, ChevronsRight, Database, FileType2, FolderOpen, Heading, History, List, ListOrdered, Redo2, RefreshCw, Save, SaveAll, Trash2, Type as TypeIcon, Undo2 } from 'lucide-react'
+import { ExamOutline } from './exam-outline-pane'
 import { ContextMenu, type MenuPoint } from '../context-menu'
 import { MarginsPanel } from '../export/margins-panel'
 import { DEFAULT_HEADING_SIZE, DEFAULT_TEXT_SIZE, HEADING_SIZES, HEADING_SIZE_LABELS, TEXT_SIZES } from '../export/section-headings'
@@ -35,6 +36,17 @@ import { QuestionDeletionConfirmation } from '../confirmations'
 /** The Exam's menu bar, in the order a document's menus are read. */
 /** Mennyi ideig látszik a tárhely-figyelmeztetés. */
 const STORAGE_NOTICE_DURATION = 8_000
+
+const NARROW_LAYOUT_QUERY = '(max-width: 880px)'
+const subscribeToNarrowLayout = (onChange: () => void) => {
+  const query = window.matchMedia(NARROW_LAYOUT_QUERY)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+const useNarrowLayout = () => useSyncExternalStore(
+  subscribeToNarrowLayout,
+  () => window.matchMedia(NARROW_LAYOUT_QUERY).matches,
+)
 
 /** The Exam's menu bar, in the order a document's menus are read. */
 const DOCUMENT_MENUS = ['file', 'edit', 'format'] as const
@@ -185,18 +197,49 @@ export function ExamEditor({
   const selectOnWorkingCopy = selection.select
   const [bankPercent, setBankPercent] = useState(33)
   const [bankRevision, setBankRevision] = useState(0)
+  const [panes, setPanes] = useState({ bankOpen: true, outlineOpen: false, loaded: false })
   useEffect(() => {
     let current = true
     void bankWorkspaces.workspace({ examId }).then((workspace) => {
-      if (current) setBankPercent(workspace.pane.bankPercent)
+      if (!current) return
+      setBankPercent(workspace.pane.bankPercent)
+      setPanes({ bankOpen: workspace.pane.bankOpen, outlineOpen: workspace.pane.outlineOpen, loaded: true })
     })
     return () => { current = false }
   }, [bankWorkspaces, examId])
-  // A question an authoring action has just put on the Working Copy, waiting to be
-  // revealed. `ExamPage` clears it once repagination has actually put it on a
-  // page, which — for a change of content — is not the same moment.
+  const narrow = useNarrowLayout()
+  const [narrowSheet, setNarrowSheet] = useState<'bank' | 'outline' | null>(null)
+  const bankOpen = narrow ? narrowSheet === 'bank' : panes.bankOpen
+  const outlineOpen = narrow ? narrowSheet === 'outline' : panes.outlineOpen
+  const setPaneOpen = (pane: 'bank' | 'outline', open: boolean) => {
+    if (narrow) {
+      setNarrowSheet(open ? pane : (current) => (current === pane ? null : current))
+      return
+    }
+    const change = pane === 'bank' ? { bankOpen: open } : { outlineOpen: open }
+    setPanes((current) => ({ ...current, ...change }))
+    void bankWorkspaces.updatePanes({ examId }, change)
+  }
+  useEffect(() => {
+    if (!narrow || !narrowSheet) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null
+      if (target?.closest('[data-pane-sheet], [data-pane-toggle], .context-menu, .dialog-backdrop, .bank-filter-list')) return
+      setNarrowSheet(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [narrow, narrowSheet])
   const [revealQuestionId, setRevealQuestionId] = useState<string | null>(null)
-  const clearReveal = useCallback(() => setRevealQuestionId(null), [])
+  const [revealAlignment, setRevealAlignment] = useState<ScrollLogicalPosition>('nearest')
+  const clearReveal = useCallback(() => {
+    setRevealQuestionId(null)
+    setRevealAlignment('nearest')
+  }, [])
+  const goToQuestion = useCallback((questionId: string) => {
+    setRevealAlignment('start')
+    setRevealQuestionId(questionId)
+  }, [])
   // The outcome of the latest Vary command stays visible and is announced to
   // assistive technology. It is transient UI feedback, not authoring state.
   const [varySummary, setVarySummary] = useState<string | null>(null)
@@ -306,6 +349,11 @@ export function ExamEditor({
   // itself refuses a cross-section or duplicating drop, so the geometry above
   // only ever has to decide *where*, never *whether*.
   const drag = useWorkspaceDrag((source, intent) => {
+    if (intent.kind === 'remove') {
+      store.removeFromWorkingCopy(source.questionIds)
+      selection.clear()
+      return
+    }
     const target: SectionTarget =
       intent.kind === 'insert'
         ? { kind: 'question', questionId: intent.targetQuestionId, placement: intent.placement }
@@ -588,14 +636,40 @@ export function ExamEditor({
     }
   }
 
-  return (
-    <>
-      {launchError && <p className="home-error editor-launch-error" role="alert">{launchError}</p>}
-      {/* This bar belongs to the Exam. The mark is the way home and the name
-          sits beside it, where a document's name sits — the same name that is
-          printed on the page's own title line, and the same field: typing in
-          either is typing the Exam's name. */}
-      <div className="editor-shell">
+  const bankToggle = (
+    <button
+      type="button"
+      className="bank-dock-toggle"
+      aria-label={bankOpen ? t('bank.hidePane') : t('bank.showPane')}
+      title={bankOpen ? t('bank.hidePane') : t('bank.showPane')}
+      aria-expanded={bankOpen}
+      aria-controls="question-bank-pane"
+      data-pane-toggle=""
+      data-open={bankOpen ? 'true' : 'false'}
+      onClick={() => setPaneOpen('bank', !bankOpen)}
+    >
+      {bankOpen ? <ChevronsRight aria-hidden="true" /> : <Database aria-hidden="true" />}
+    </button>
+  )
+  const outlineToggle = (
+    <button
+      type="button"
+      className="exam-outline-toggle"
+      aria-label={outlineOpen ? t('outline.hide') : t('outline.show')}
+      title={outlineOpen ? t('outline.hideHint') : t('outline.showHint')}
+      aria-expanded={outlineOpen}
+      aria-controls="exam-outline"
+      data-pane-toggle=""
+      onClick={() => setPaneOpen('outline', !outlineOpen)}
+    >
+      {outlineOpen
+        ? <><ArrowLeft aria-hidden="true" /><span className="exam-outline-toggle-label" aria-hidden="true">{t('editor.outline')}</span></>
+        : <List aria-hidden="true" />}
+    </button>
+  )
+  const removeDropActive = drag.source?.pane === 'exam-draft' && drag.intent?.kind === 'remove'
+
+  const documentBar = (
       <header className="document-bar">
         <div className="document-identity">
           <button
@@ -707,7 +781,12 @@ export function ExamEditor({
           </button>
         </div>
       </header>
+  )
 
+  return (
+    <>
+      {launchError && <p className="home-error editor-launch-error" role="alert">{launchError}</p>}
+      <div className="editor-shell">
       {documentMenu && <ContextMenu
         point={documentMenu.point}
         ariaLabel={`${DOCUMENT_MENU_LABELS[documentMenu.kind]} menu`}
@@ -949,17 +1028,27 @@ export function ExamEditor({
           Working Copy. The bank opens as the narrower pane — it is picked from
           rather than read — and the divider moves. */}
       <WorkspaceSplit
+        bankOpen={bankOpen}
+        animate={panes.loaded}
         initialBankPercent={bankPercent}
         onBankPercentChange={(percent) => {
           setBankPercent(percent)
           void bankWorkspaces.updatePane({ examId }, percent)
         }}
         bank={
-          <div
+          <aside
+            id="question-bank-pane"
             className="question-bank-authoring"
-            inert={isHistoricalBrowsing || undefined}
-            aria-hidden={isHistoricalBrowsing || undefined}
+            aria-label={t('bank.paneLabel')}
+            data-pane-sheet={narrow ? 'bank' : undefined}
+            data-remove-drop-zone={bankOpen && !isHistoricalBrowsing ? '' : undefined}
+            data-remove-over={removeDropActive ? 'true' : undefined}
+            inert={!bankOpen || isHistoricalBrowsing || undefined}
+            aria-hidden={!bankOpen || isHistoricalBrowsing || undefined}
           >
+          {removeDropActive && <div className="bank-remove-drop" aria-hidden="true">
+            <span>{t('bank.dropToRemove')}</span>
+          </div>}
           <QuestionBankTabsPane
             context={{ examId }}
             service={bankWorkspaces}
@@ -984,95 +1073,127 @@ export function ExamEditor({
               setBankRevision((revision) => revision + 1)
             }}
           />
-          </div>
+          </aside>
         }
-        workingCopy={
+        exam={
           <>
-            <div
-              className="draft-document"
-              // The drawer is itself historical browsing, so the exposed part
-              // of the draft cannot receive pointer authoring gestures either.
-              inert={isHistoricalBrowsing || undefined}
-              aria-hidden={isHistoricalBrowsing || undefined}
-            >
-              <ExamPage
-            exam={exam}
-            arrangement={arrangement}
-            selection={selection}
-            onPasteQuestions={(questionIds, after) => void pasteQuestions(questionIds, after)}
-            onSetPictureSize={(questionId, picture, size) => store.setPictureSize(questionId, picture, size)}
-            drag={drag}
-            revealQuestionId={revealQuestionId}
-            onRevealed={clearReveal}
-            onTitleChange={(title) => store.setTitle(title)}
-            onSectionHeadingChange={(sectionId, change) => store.setSectionHeading(sectionId, change)}
-            onMoveSection={(sectionId, direction) => store.moveSection(sectionId, direction)}
-            onDeleteSection={(sectionId) => store.deleteSection(sectionId)}
-            onSplitSection={(questionId) => store.splitSection(questionId)}
-            onMoveToNewSection={(questionIds) => store.moveToNewSection(questionIds)}
-            onInsertSection={(sectionId, placement) => store.insertSection(sectionId, placement)}
-            onMergeSection={(sectionId, direction) => store.mergeSection(sectionId, direction)}
-            onHeaderLineChange={(line, text) => store.setHeaderLine(line, text)}
-            titleDisabled={isHistoricalBrowsing}
-            onEdit={(questionId) => {
-              const question = bankQuestionById(state.questionBank, questionId)
-              if (!question) return
-              void Promise.all([
-                bankWorkspaces.ownerOfQuestion(questionId),
-                workspaces.questionUsage(questionId),
-              ]).then(([owner, usage]) => {
-                setEditing({ question, destination: 'question-bank', after: null, owner: owner ?? undefined, usage })
-              })
-            }}
-            onDuplicate={(questionId) => {
-              void (async () => {
-                const original = bankQuestionById(store.getState().questionBank, questionId)
-                if (!original) return
-                const owner = await bankWorkspaces.ownerOfQuestion(questionId)
-                if (!owner) {
-                  store.duplicateInWorkingCopy(questionId)
-                  return
-                }
-                const before = new Set(owner.questions.map(({ id }) => id))
-                const updated = await bankWorkspaces.commit(owner.id, {
-                  kind: 'duplicate-question',
-                  questionId,
-                })
-                const copy = updated.questions.find(({ id }) => !before.has(id))
-                if (!copy) return
-                store.duplicateInWorkingCopy(questionId, copy)
-                setBankRevision((revision) => revision + 1)
-              })()
-            }}
-            onShuffleSelected={shuffleSelectedQuestions}
-            onShuffleSelectedAnswers={shuffleSelectedAnswers}
-            onSetShownIncorrect={(questionIds, count) => {
-              store.setShownIncorrect(questionIds, count)
-              setVarySummary(count === Infinity
-                ? t('errors.allIncorrectShown')
-                : `Showing ${count} incorrect ${count === 1 ? 'answer' : 'answers'}.`)
-            }}
-            onRemove={(questionIds) => {
-              store.removeFromWorkingCopy(questionIds)
-              selection.clear()
-            }}
-            onSetColumns={(questionIds, columns) =>
-              store.setQuestionColumns(questionIds, columns)
-            }
-            onSetWordBankLayout={(questionIds, layout) =>
-              store.setWordBankLayout(questionIds, layout)
-            }
-            onSetWorkSpace={(questionIds, patch) =>
-              store.setQuestionWorkSpace(questionIds, patch)
-            }
-            onSetPoints={isHistoricalBrowsing ? undefined : setPoints}
-                unsavedDraft={!store.hasSavedExam()}
-              />
+            {documentBar}
+            <div className="exam-body" data-outline-open={outlineOpen ? 'true' : undefined}>
+              <div className="editor-output">
+                <div className="exam-scroll-row">
+                  <div className="exam-outline-rail" data-open={outlineOpen ? 'true' : 'false'}>
+                    {outlineToggle}
+                    <aside
+                      id="exam-outline"
+                      className="exam-outline-pane"
+                      data-open={outlineOpen ? 'true' : 'false'}
+                      data-pane-sheet={narrow ? 'outline' : undefined}
+                      inert={!outlineOpen || isHistoricalBrowsing || undefined}
+                      aria-hidden={!outlineOpen || isHistoricalBrowsing || undefined}
+                    >
+                      {outlineOpen && (
+                        <ExamOutline
+                          exam={exam}
+                          arrangement={arrangement}
+                          drag={drag}
+                          selection={selection}
+                          onReveal={goToQuestion}
+                          onRemove={(questionIds) => {
+                            store.removeFromWorkingCopy(questionIds)
+                            selection.clear()
+                          }}
+                        />
+                      )}
+                    </aside>
+                  </div>
+                  <div
+                    className="draft-document"
+                    inert={isHistoricalBrowsing || undefined}
+                    aria-hidden={isHistoricalBrowsing || undefined}
+                  >
+                    <ExamPage
+                      exam={exam}
+                      arrangement={arrangement}
+                      selection={selection}
+                      onPasteQuestions={(questionIds, after) => void pasteQuestions(questionIds, after)}
+                      onSetPictureSize={(questionId, picture, size) => store.setPictureSize(questionId, picture, size)}
+                      drag={drag}
+                      revealQuestionId={revealQuestionId}
+                      revealAlignment={revealAlignment}
+                      onRevealed={clearReveal}
+                      onTitleChange={(title) => store.setTitle(title)}
+                      onSectionHeadingChange={(sectionId, change) => store.setSectionHeading(sectionId, change)}
+                      onMoveSection={(sectionId, direction) => store.moveSection(sectionId, direction)}
+                      onDeleteSection={(sectionId) => store.deleteSection(sectionId)}
+                      onSplitSection={(questionId) => store.splitSection(questionId)}
+                      onMoveToNewSection={(questionIds) => store.moveToNewSection(questionIds)}
+                      onInsertSection={(sectionId, placement) => store.insertSection(sectionId, placement)}
+                      onMergeSection={(sectionId, direction) => store.mergeSection(sectionId, direction)}
+                      onHeaderLineChange={(line, text) => store.setHeaderLine(line, text)}
+                      titleDisabled={isHistoricalBrowsing}
+                      onEdit={(questionId) => {
+                        const question = bankQuestionById(state.questionBank, questionId)
+                        if (!question) return
+                        void Promise.all([
+                          bankWorkspaces.ownerOfQuestion(questionId),
+                          workspaces.questionUsage(questionId),
+                        ]).then(([owner, usage]) => {
+                          setEditing({ question, destination: 'question-bank', after: null, owner: owner ?? undefined, usage })
+                        })
+                      }}
+                      onDuplicate={(questionId) => {
+                        void (async () => {
+                          const original = bankQuestionById(store.getState().questionBank, questionId)
+                          if (!original) return
+                          const owner = await bankWorkspaces.ownerOfQuestion(questionId)
+                          if (!owner) {
+                            store.duplicateInWorkingCopy(questionId)
+                            return
+                          }
+                          const before = new Set(owner.questions.map(({ id }) => id))
+                          const updated = await bankWorkspaces.commit(owner.id, {
+                            kind: 'duplicate-question',
+                            questionId,
+                          })
+                          const copy = updated.questions.find(({ id }) => !before.has(id))
+                          if (!copy) return
+                          store.duplicateInWorkingCopy(questionId, copy)
+                          setBankRevision((revision) => revision + 1)
+                        })()
+                      }}
+                      onShuffleSelected={shuffleSelectedQuestions}
+                      onShuffleSelectedAnswers={shuffleSelectedAnswers}
+                      onSetShownIncorrect={(questionIds, count) => {
+                        store.setShownIncorrect(questionIds, count)
+                        setVarySummary(count === Infinity
+                          ? t('errors.allIncorrectShown')
+                          : `Showing ${count} incorrect ${count === 1 ? 'answer' : 'answers'}.`)
+                      }}
+                      onRemove={(questionIds) => {
+                        store.removeFromWorkingCopy(questionIds)
+                        selection.clear()
+                      }}
+                      onSetColumns={(questionIds, columns) =>
+                        store.setQuestionColumns(questionIds, columns)
+                      }
+                      onSetWordBankLayout={(questionIds, layout) =>
+                        store.setWordBankLayout(questionIds, layout)
+                      }
+                      onSetWorkSpace={(questionIds, patch) =>
+                        store.setQuestionWorkSpace(questionIds, patch)
+                      }
+                      onSetPoints={isHistoricalBrowsing ? undefined : setPoints}
+                      unsavedDraft={!store.hasSavedExam()}
+                    />
+                  </div>
+                </div>
+                <Footer />
+              </div>
             </div>
-            <Footer />
           </>
         }
       />
+      {!isHistoricalBrowsing && bankToggle}
       </div>
 
       {varySummary && (

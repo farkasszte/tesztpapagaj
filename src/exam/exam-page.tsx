@@ -1159,6 +1159,9 @@ function NewSectionTarget({ afterSectionId, armed }: NewSectionTargetState) {
 /** Rewords a Question Section's heading on this Exam; `null` restores a part. */
 export type SetSectionHeading = (sectionId: string, change: SectionHeadingChange) => void
 
+/** The two parts of a Section's heading, as typed. */
+type SectionWording = { title: string; instructions: string }
+
 /** What a Question Section's own controls do: move it past a neighbour, or
  *  delete it and Remove its questions — and, behind its more button, insert
  *  an empty Section beside it or merge it with a neighbour. A Section with no
@@ -1258,6 +1261,7 @@ function SectionHeadingField({
 // Section's controls in the gutter beside the sheet can give it one again.
 function EditableSectionHeading({
   item,
+  wording,
   disabled,
   onChange,
   emptyActive,
@@ -1266,6 +1270,11 @@ function EditableSectionHeading({
   onRevealed,
 }: {
   item: SectionHeadingItem
+  /** What the fields hold: the Section's own wording, not the plan's copy of
+   *  it. The plan catches up with an edit a moment later, and a field handed
+   *  that older text after each keystroke throws the caret to the end once the
+   *  plan catches up. */
+  wording: SectionWording
   disabled: boolean
   onChange: SetSectionHeading
   /** For an empty Section: whether a gesture would land in it. */
@@ -1280,8 +1289,8 @@ function EditableSectionHeading({
     if (on && part === 'title') onRevealed()
     setFocused((current) => (on ? part : current === part ? null : current))
   }
-  const showTitle = item.title !== '' || focused === 'title' || revealTitle
-  const showInstructions = item.instructions !== '' || focused === 'instructions'
+  const showTitle = wording.title !== '' || focused === 'title' || revealTitle
+  const showInstructions = wording.instructions !== '' || focused === 'instructions'
   // An empty Section prints just its heading, so at rest that is all the sheet
   // draws of it, and its heading is where a gesture drops into it. While a
   // gesture is aimed at it, a box opens in the sheet's flow below the heading,
@@ -1322,7 +1331,7 @@ function EditableSectionHeading({
         <h2 className="section-title" style={styles.title}>
           <SectionHeadingField
             label={t('page.sectionHeading')}
-            value={item.title}
+            value={wording.title}
             placeholder={t('page.sectionHeading')}
             disabled={disabled}
             autoFocus={revealTitle}
@@ -1335,7 +1344,7 @@ function EditableSectionHeading({
         <p className="section-instructions" style={styles.instructions}>
           <SectionHeadingField
             label={t('page.sectionDirections')}
-            value={item.instructions}
+            value={wording.instructions}
             placeholder={t('page.directions')}
             disabled={disabled}
             onChange={(instructions) => onChange(item.sectionId, { instructions })}
@@ -1487,6 +1496,7 @@ function PageItemView({
   onDrop,
   onDragEnd,
   onSectionHeadingChange,
+  sectionHeadingOf,
   sectionHeadingDisabled = false,
   sectionIdOf,
   newSectionTarget,
@@ -1497,6 +1507,8 @@ function PageItemView({
   item: PageItem
   /** Present in the editor: rewords a section heading where it prints. */
   onSectionHeadingChange?: SetSectionHeading
+  /** The Section's current wording from the Exam, for editable fields. */
+  sectionHeadingOf: (sectionId: string) => SectionWording | undefined
   sectionHeadingDisabled?: boolean
   /** The Section whose cleared heading its controls asked to open, if any. */
   revealTitleOf: string | null
@@ -1535,6 +1547,7 @@ function PageItemView({
       return onSectionHeadingChange ? (
         <EditableSectionHeading
           item={item}
+          wording={sectionHeadingOf(item.sectionId) ?? item}
           disabled={sectionHeadingDisabled}
           onChange={onSectionHeadingChange}
           emptyActive={emptySectionActive(item.sectionId)}
@@ -1836,6 +1849,7 @@ export function ExamPage({
   selection,
   drag,
   revealQuestionId,
+  revealAlignment = 'nearest',
   onRevealed,
   onEdit,
   onDuplicate,
@@ -1871,6 +1885,7 @@ export function ExamPage({
    *  scrolled to and briefly highlighted once repagination has actually put it
    *  on a page — which, for an insertion, is not the same moment. */
   revealQuestionId?: string | null
+  revealAlignment?: ScrollLogicalPosition
   onRevealed?: () => void
   onEdit: (questionId: string) => void
   onDuplicate: (questionId: string) => void
@@ -2060,9 +2075,9 @@ export function ExamPage({
     )
     // Not paginated onto a page yet: this effect runs again on the next plan.
     if (!element) return
-    element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    element.scrollIntoView({ block: revealAlignment, inline: 'nearest' })
     onRevealed?.()
-  }, [revealQuestionId, plan, onRevealed])
+  }, [revealQuestionId, revealAlignment, plan, onRevealed])
 
   // Keyed on the numbered piece: a split question's handles and menu belong to
   // the piece carrying its number, and that is the one holding its `number`.
@@ -2078,6 +2093,7 @@ export function ExamPage({
   // The Exam's Sections, and the one each question is in: what a Section's
   // controls, and a gesture reading the sheet, both need.
   const sections = sectionsOf(exam)
+  const sectionHeadingOf = (sectionId: string) => sections.find(({ id }) => id === sectionId)
   const sectionOfQuestion = new Map(
     sections.flatMap((section) =>
       questionsInSection(exam, arrangement, section.id).map(({ id }) => [id, section.id] as const),
@@ -2116,6 +2132,15 @@ export function ExamPage({
     )
   }, [])
   useLayoutEffect(measureSectionBands, [measureSectionBands, plan, drag.intent])
+  // A vázlat vagy a kérdésbank panel nyitása/zárása eltolja a lapokat, így a
+  // szakaszsávok pozícióját átméretezéskor is frissíteni kell.
+  useEffect(() => {
+    const root = workspace.current
+    if (!root) return
+    const observer = new ResizeObserver(() => measureSectionBands())
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [measureSectionBands])
   useEffect(() => {
     // A target that opens in the sheet's flow grows into place, so the bands
     // are read again once it has.
@@ -2425,8 +2450,9 @@ export function ExamPage({
             header={page.header}
             furniture={page.furniture}
             identityEditor={identityEditorFor(page.header)}
-            onTitleChange={index === titleLine ? onTitleChange : undefined}
-            titleDisabled={titleDisabled}
+            titleEditor={index === titleLine && onTitleChange
+              ? { text: exam.title, disabled: titleDisabled, onChange: onTitleChange }
+              : undefined}
           />
           <div
             className="page-content"
@@ -2453,6 +2479,7 @@ export function ExamPage({
                 key={keyOf(item)}
                 item={item}
                 onSectionHeadingChange={onSectionHeadingChange}
+                sectionHeadingOf={sectionHeadingOf}
                 revealTitleOf={revealTitleOf}
                 onTitleRevealed={() => setRevealTitleOf(null)}
                 sectionHeadingDisabled={titleDisabled}
